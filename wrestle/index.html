@@ -88,8 +88,10 @@
   <div class="grid grid-cols-2 gap-2">
     <button id="btnPrevPose" class="btn">◀ Last pose</button>
     <button id="btnNextPose" class="btn">Next pose ▶</button>
-    <button id="btnUndo" class="btn">Undo</button>
-    <button id="btnDelPose" class="btn">Remove this pose</button>
+    <button id="btnUndo" class="btn">↶ Undo</button>
+    <button id="btnRedo" class="btn">↷ Redo</button>
+    <button id="btnReset" class="btn col-span-2" style="background:#7f1d1d;border-color:#991b1b;color:#fff">⟲ Undo ALL my changes</button>
+    <button id="btnDelPose" class="btn col-span-2">Remove this pose</button>
     <button id="btnFlip" class="btn">Flip sides</button>
     <button id="btnSwapW" class="btn">Swap wrestlers</button>
   </div>
@@ -158,6 +160,16 @@
   <div class="text-[12px] text-zinc-500 mt-1">Yellow marks under the timeline = poses.</div>
 </div>
 <input id="fileIn" type="file" accept=".json" class="hidden" />
+<div id="askBox" class="hidden2 fixed inset-0 z-50 flex items-center justify-center" style="background:rgba(0,0,0,.55)">
+  <div class="glass rounded-2xl p-6 w-[460px] shadow-2xl">
+    <div id="askTitle" class="text-2xl font-extrabold mb-2"></div>
+    <div id="askText" class="text-[16px] text-zinc-300 mb-5"></div>
+    <div class="flex gap-3 justify-end">
+      <button id="askNo" class="btn big">No, keep my changes</button>
+      <button id="askYes" class="btn big red">Yes, undo everything</button>
+    </div>
+  </div>
+</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -277,7 +289,7 @@ selMark.visible = false; scene.add(selMark);
 // ================================================================ the current move
 // cur = { name, src:'library'|'mine', idx, frames:[pose], times:[sec], dur, m }
 let cur = null, time = 0, playing = true, speed = 1, tab = 'find';
-let sel = null, drag = null, undoStack = [];
+let sel = null, drag = null, undoStack = [], redoStack = [];
 function autoTimes(frames) {
   const times = [0];
   for (let i = 1; i < frames.length; i++) {
@@ -291,11 +303,12 @@ function autoTimes(frames) {
   return times;
 }
 function setMove(c) {
-  cur = c; time = 0; undoStack = []; sel = null; selMark.visible = false;
+  cur = c; time = 0; undoStack = []; redoStack = []; sel = null; selMark.visible = false;
+  cur.orig = { frames: cur.frames.map(clonePose), times: cur.times.slice() };
   recalcDur();
   $('fixName').textContent = cur.name; $('vidName').textContent = cur.name; $('saveName').value = cur.name;
   $('selInfo').textContent = 'No joint picked yet'; $('saveMsg').textContent = '';
-  showInfo(); applyTime();
+  showInfo(); applyTime(); updUndo();
   document.querySelectorAll('#list .row').forEach(r => r.classList.toggle('sel', cur.src === 'library' && +r.dataset.i === cur.idx));
 }
 function loadLibraryMove(idx) {
@@ -391,7 +404,9 @@ function lockLengths(pts, rest, pinned) {
 }
 const restOf = pts => LINKS.map(([a, b]) => Math.hypot(pts[b][0]-pts[a][0], pts[b][1]-pts[a][1], pts[b][2]-pts[a][2]));
 const snapshot = () => ({ frames: cur.frames.map(clonePose), times: cur.times.slice() });
-function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 60) undoStack.shift(); }
+function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 200) undoStack.shift(); redoStack = []; updUndo(); }
+function restore(s) { cur.frames = s.frames; cur.times = s.times; recalcDur(); time = Math.min(time, cur.dur); applyTime(); updUndo(); }
+function updUndo() { $('btnUndo').disabled = !undoStack.length; $('btnRedo').disabled = !redoStack.length; }
 function poseHere() {   // make sure there is a pose at the current time; return its index
   let i = poseIndexAt(time);
   if (i >= 0) { time = cur.times[i]; return i; }
@@ -439,7 +454,7 @@ function moveDrag(e) {
   lockLengths(pts, drag.rest, drag.j);
   drag.moved = true; applyTime();
 }
-function endDrag() { if (!drag) return; if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; }
+function endDrag() { if (!drag) return; if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; updUndo(); }
 // capture phase so the camera does not also turn while a joint is being dragged
 renderer.domElement.addEventListener('pointerdown', e => { if (startDrag(e)) { e.stopImmediatePropagation(); renderer.domElement.setPointerCapture(e.pointerId); } }, true);
 renderer.domElement.addEventListener('pointermove', moveDrag);
@@ -447,7 +462,16 @@ renderer.domElement.addEventListener('pointerup', endDrag);
 renderer.domElement.addEventListener('pointercancel', endDrag);
 window.__drag = { startDrag, moveDrag, endDrag };
 
-$('btnUndo').onclick = () => { const s = undoStack.pop(); if (!s) return; cur.frames = s.frames; cur.times = s.times; recalcDur(); time = Math.min(time, cur.dur); applyTime(); };
+$('btnUndo').onclick = () => { const s = undoStack.pop(); if (!s) return; redoStack.push(snapshot()); restore(s); };
+$('btnRedo').onclick = () => { const s = redoStack.pop(); if (!s) return; undoStack.push(snapshot()); restore(s); };
+$('btnReset').onclick = () => {
+  $('askTitle').textContent = 'Undo ALL your changes?';
+  $('askText').textContent = `This puts "${cur.name}" back exactly how it was when you opened it. (You can still press Undo afterwards to get your changes back.)`;
+  $('askBox').classList.remove('hidden2');
+};
+$('askNo').onclick = () => $('askBox').classList.add('hidden2');
+$('askYes').onclick = () => { $('askBox').classList.add('hidden2'); pushUndo();
+  restore({ frames: cur.orig.frames.map(clonePose), times: cur.orig.times.slice() }); $('saveMsg').textContent = 'Back to how it was when you opened it.'; };
 $('btnPrevPose').onclick = () => { setPlaying(false); const t = [...cur.times].reverse().find(x => x < time - 0.021); time = t ?? 0; applyTime(); };
 $('btnNextPose').onclick = () => { setPlaying(false); const t = cur.times.find(x => x > time + 0.021); time = t ?? cur.dur; applyTime(); };
 $('btnDelPose').onclick = () => {
@@ -536,7 +560,8 @@ $('btnXray').onclick = e => { xray = !xray; e.target.classList.toggle('on', xray
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
   else if (e.code === 'ArrowLeft') step(-1); else if (e.code === 'ArrowRight') step(1);
-  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && tab === 'fix') $('btnUndo').click(); });
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && tab === 'fix') $(e.shiftKey ? 'btnRedo' : 'btnUndo').click();
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY' && tab === 'fix') $('btnRedo').click(); });
 
 const CAMS = { broadcast: [[2.6, 1.9, 3.9], [0, .8, 0]], ringside: [[3.3, 1.05, 1.4], [0, .75, 0]],
                close: [[1.6, 1.0, 1.9], [0, .7, 0]], overhead: [[0.1, 5.2, 1.2], [0, .5, 0]] };
