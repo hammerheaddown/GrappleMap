@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Wrestling Studio — Move Library</title>
+<title>Wrestling Studio</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
@@ -12,14 +12,24 @@
   .glass { background:rgba(20,24,34,0.90); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.12); }
   input[type="range"] { -webkit-appearance:none; background:rgba(255,255,255,0.18); height:8px; border-radius:999px; cursor:pointer; }
   input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:#7c3aed; border:2px solid #fff; box-shadow:0 0 10px rgba(124,58,237,.85); }
-  .btn { padding:8px 14px; border-radius:12px; font-weight:700; font-size:15px; background:#27272a; color:#e4e4e7; border:1px solid #3f3f46; }
+  .btn { padding:9px 14px; border-radius:12px; font-weight:700; font-size:15px; background:#27272a; color:#e4e4e7; border:1px solid #3f3f46; }
   .btn:hover { background:#3f3f46; }
   .btn.on { background:#7c3aed; color:#fff; border-color:#7c3aed; }
+  .btn.big { font-size:18px; padding:14px 18px; }
+  .btn.green { background:#16a34a; border-color:#16a34a; color:#fff; }
+  .btn.red { background:#dc2626; border-color:#dc2626; color:#fff; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .tab { padding:12px 22px; border-radius:14px; font-weight:800; font-size:17px; color:#d4d4d8; }
+  .tab.on { background:#7c3aed; color:#fff; }
   .row { padding:8px 10px; border-radius:10px; cursor:pointer; font-size:15px; color:#e4e4e7; }
   .row:hover { background:#3f3f46; }
   .row.sel { background:#7c3aed; color:#fff; }
   .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:#3f3f46; color:#d4d4d8; margin-right:4px; white-space:nowrap; }
-  #list::-webkit-scrollbar, #nextList::-webkit-scrollbar { width:8px; } #list::-webkit-scrollbar-thumb, #nextList::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
+  .lbl { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#a1a1aa; }
+  .scroll::-webkit-scrollbar { width:8px; } .scroll::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
+  .hidden2 { display:none !important; }
+  #ticks { position:relative; height:12px; margin:0 10px; }
+  #ticks i { position:absolute; top:0; width:4px; height:12px; margin-left:-2px; border-radius:2px; background:#facc15; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -30,59 +40,107 @@
 <body class="text-zinc-100">
 <div id="view"></div>
 
-<!-- LEFT: find a move -->
-<div id="left" class="glass fixed top-4 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 190px)">
+<!-- TABS -->
+<div id="tabs" class="glass fixed top-4 left-1/2 -translate-x-1/2 rounded-2xl p-1.5 shadow-2xl z-20 flex gap-1">
+  <button class="tab on" data-tab="find">1. Find a move</button>
+  <button class="tab" data-tab="fix">2. Fix a move</button>
+  <button class="tab" data-tab="video">3. Make a video</button>
+</div>
+
+<!-- ============ TAB 1: FIND ============ -->
+<div id="pFind" class="glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 290px)">
   <div class="flex items-center justify-between">
-    <div class="text-[13px] font-extrabold uppercase tracking-widest text-purple-400">Wrestling Studio</div>
+    <div class="text-xl font-extrabold">Find a move</div>
     <div id="count" class="text-[13px] text-zinc-400"></div>
   </div>
-  <div class="text-xl font-extrabold">Find a move</div>
   <input id="search" placeholder="Type a move… (fireman, headlock, double leg)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
   <select id="cat" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]"></select>
   <label class="flex items-center gap-2 text-[14px] text-zinc-300"><input id="showPos" type="checkbox" class="w-4 h-4"> Also show still positions</label>
-  <div id="list" class="flex-1 overflow-y-auto min-h-[120px] pr-1"></div>
+  <button id="btnOpen1" class="btn">Open one of my saved moves</button>
+  <div id="openMsg" class="text-[14px] text-red-300"></div>
+  <div id="list" class="scroll flex-1 overflow-y-auto min-h-[120px] pr-1"></div>
 </div>
-
-<!-- RIGHT: about this move + cameras -->
-<div id="right" class="glass fixed top-4 right-4 w-[360px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 190px)">
+<div id="pInfo" class="glass fixed top-24 right-4 w-[360px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 420px)">
   <div>
-    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400">This move</div>
+    <div class="lbl">This move</div>
     <div id="mName" class="text-xl font-extrabold leading-tight mt-1">—</div>
     <div id="mCats" class="mt-1"></div>
     <div id="mFrom" class="text-[14px] text-zinc-300 mt-2"></div>
     <div id="mTo" class="text-[14px] text-zinc-300"></div>
   </div>
-  <div>
-    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">What can happen next</div>
-    <div id="nextList" class="overflow-y-auto max-h-[180px] pr-1"></div>
+  <div class="min-h-0 flex flex-col">
+    <div class="lbl mb-1">What can happen next</div>
+    <div id="nextList" class="scroll overflow-y-auto max-h-[200px] pr-1"></div>
   </div>
-  <div>
-    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Camera</div>
-    <div class="grid grid-cols-2 gap-2">
-      <button class="btn cam on" data-cam="broadcast">Hard cam</button>
-      <button class="btn cam" data-cam="side">Side</button>
-      <button class="btn cam" data-cam="close">Close-up</button>
-      <button class="btn cam" data-cam="overhead">Overhead</button>
-    </div>
+</div>
+
+<!-- ============ TAB 2: FIX ============ -->
+<div id="pFix" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 250px)">
+  <div class="text-xl font-extrabold">Fix a move</div>
+  <div class="text-[15px] text-zinc-300">Fixing: <b id="fixName" class="text-white">—</b></div>
+  <div class="rounded-xl bg-zinc-900/80 border border-zinc-800 p-3 text-[15px] leading-relaxed text-zinc-200">
+    <b>1.</b> Drag the timeline to the moment you want.<br>
+    <b>2.</b> Click a joint (hand, elbow, knee, foot, head). It turns yellow.<br>
+    <b>3.</b> Hold the mouse down and drag it where it belongs.<br>
+    <span class="text-zinc-400 text-[13px]">Arms and legs never stretch. To turn the camera, drag on empty space.</span>
   </div>
-  <div>
-    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">View</div>
-    <div class="grid grid-cols-3 gap-2">
-      <button id="btnFlip" class="btn">Flip sides</button>
-      <button id="btnSwap" class="btn">Swap colors</button>
-      <button id="btnXray" class="btn">X-Ray</button>
-    </div>
+  <div id="selInfo" class="text-[15px] text-yellow-300 font-semibold">No joint picked yet</div>
+  <div class="grid grid-cols-2 gap-2">
+    <button id="btnPrevPose" class="btn">◀ Last pose</button>
+    <button id="btnNextPose" class="btn">Next pose ▶</button>
+    <button id="btnUndo" class="btn">Undo</button>
+    <button id="btnDelPose" class="btn">Remove this pose</button>
+    <button id="btnFlip" class="btn">Flip sides</button>
+    <button id="btnSwapW" class="btn">Swap wrestlers</button>
+  </div>
+  <div class="lbl mt-1">Save</div>
+  <input id="saveName" placeholder="Name for this move" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
+  <button id="btnSave" class="btn green big">Save this move</button>
+  <div id="saveMsg" class="text-[14px] text-zinc-300"></div>
+  <button id="btnOpen2" class="btn">Open one of my saved moves</button>
+</div>
+
+<!-- ============ TAB 3: VIDEO ============ -->
+<div id="pVideo" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3">
+  <div class="text-xl font-extrabold">Make a video</div>
+  <div class="text-[15px] text-zinc-300">Move: <b id="vidName" class="text-white">—</b></div>
+  <div class="lbl">1. Pick a camera</div>
+  <div class="grid grid-cols-2 gap-2">
+    <button class="btn cam on" data-cam="broadcast">Hard cam</button>
+    <button class="btn cam" data-cam="ringside">Ringside</button>
+    <button class="btn cam" data-cam="close">Close-up</button>
+    <button class="btn cam" data-cam="overhead">Overhead</button>
+  </div>
+  <div class="text-[13px] text-zinc-400">You can also drag on the ring to aim the camera yourself.</div>
+  <div class="lbl">2. Record</div>
+  <button id="btnRec" class="btn red big">● Record video</button>
+  <div id="recMsg" class="text-[18px] font-bold text-zinc-200 min-h-[28px]"></div>
+  <div class="text-[13px] text-zinc-400">It plays the whole move once and saves a video file (.webm) to your Downloads folder.</div>
+</div>
+
+<!-- shared camera + view buttons (tabs 1 and 2) -->
+<div id="pCam" class="glass fixed right-4 rounded-2xl p-3 shadow-2xl z-10 w-[360px]" style="bottom:170px">
+  <div class="lbl mb-1">Camera</div>
+  <div class="grid grid-cols-4 gap-1.5 mb-2">
+    <button class="btn cam on" data-cam="broadcast">Hard</button>
+    <button class="btn cam" data-cam="ringside">Ring</button>
+    <button class="btn cam" data-cam="close">Close</button>
+    <button class="btn cam" data-cam="overhead">Top</button>
+  </div>
+  <div class="grid grid-cols-2 gap-1.5">
+    <button id="btnSwapC" class="btn">Swap colors</button>
+    <button id="btnXray" class="btn">X-Ray</button>
   </div>
 </div>
 
 <!-- BOTTOM: play controls -->
 <div id="bottom" class="glass fixed bottom-4 left-4 right-4 max-w-5xl mx-auto rounded-2xl p-4 shadow-2xl z-10">
-  <div class="flex items-center gap-3 mb-3">
+  <div class="flex items-center gap-3">
     <span id="tNow" class="font-mono text-[15px] text-zinc-300 w-14">0.00s</span>
-    <input id="slider" type="range" min="0" max="1" step="0.001" value="0" class="flex-1" />
+    <div class="flex-1"><input id="slider" type="range" min="0" max="1" step="0.001" value="0" class="w-full" /><div id="ticks"></div></div>
     <span id="tEnd" class="font-mono text-[15px] text-zinc-300 w-14 text-right">0.00s</span>
   </div>
-  <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
     <div class="flex items-center gap-2">
       <button id="btnPlay" class="btn on" style="min-width:90px">Pause</button>
       <button id="btnPrev" class="btn font-mono">-1f</button>
@@ -97,18 +155,25 @@
       <button class="btn spd on" data-s="1">1x</button>
     </div>
   </div>
+  <div class="text-[12px] text-zinc-500 mt-1">Yellow marks under the timeline = poses.</div>
 </div>
+<input id="fileIn" type="file" accept=".json" class="hidden" />
 
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const $ = id => document.getElementById(id);
 
-// ---------------------------------------------------------------- data
+// ================================================================ data
 const DATA = window.WM_DATA;
 const J = Object.fromEntries(DATA.joints.map((n, i) => [n, i]));
+const JN = { LeftToe:'left toes', RightToe:'right toes', LeftHeel:'left heel', RightHeel:'right heel', LeftAnkle:'left ankle', RightAnkle:'right ankle',
+  LeftKnee:'left knee', RightKnee:'right knee', LeftHip:'left hip', RightHip:'right hip', LeftShoulder:'left shoulder', RightShoulder:'right shoulder',
+  LeftElbow:'left elbow', RightElbow:'right elbow', LeftWrist:'left wrist', RightWrist:'right wrist', LeftHand:'left hand', RightHand:'right hand',
+  LeftFingers:'left fingers', RightFingers:'right fingers', Core:'belly', Neck:'neck', Head:'head' };
 const B62 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const B62V = {}; for (let i = 0; i < 62; i++) B62V[B62[i]] = i;
-function decodePose(s) {           // -> [player][joint] = [x,y,z]  (GrappleMap format)
+function decodePose(s) {
   const out = [[], []];
   for (let p = 0; p < 2; p++) for (let j = 0; j < 23; j++) {
     const k = ((p * 23 + j) * 3) * 2, v = [];
@@ -118,9 +183,11 @@ function decodePose(s) {           // -> [player][joint] = [x,y,z]  (GrappleMap 
   return out;
 }
 const MIRROR = [1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14,17,16,19,18,20,21,22];
+const clonePose = f => f.map(pl => pl.map(p => p.slice()));
+const pretty = s => String(s).replace(/\\n/g, ' ').replace(/\s+/g, ' ').trim();
 
-// ---------------------------------------------------------------- scene
-const view = document.getElementById('view');
+// ================================================================ scene
+const view = $('view');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x161922);
 scene.fog = new THREE.FogExp2(0x161922, 0.026);
@@ -141,7 +208,6 @@ const key = new THREE.DirectionalLight(0xffffff, 1.42); key.position.set(3, 7, 4
 key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left:-3.6, right:3.6, top:3.6, bottom:-3.6, near:1, far:18 });
 key.shadow.bias = -0.0005; scene.add(key);
 const fill = new THREE.DirectionalLight(0xdbeafe, 0.85); fill.position.set(-3.5, 4.2, -3.8); scene.add(fill);
-
 (function ring() {
   const g = new THREE.Group(); scene.add(g);
   const mat = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 6.4), new THREE.MeshStandardMaterial({ color: 0xd9dde4, roughness: .85 }));
@@ -157,66 +223,62 @@ const fill = new THREE.DirectionalLight(0xdbeafe, 0.85); fill.position.set(-3.5,
     for (const [x, z, rx] of [[0,o,0],[0,-o,0],[o,0,1],[-o,0,1]]) { const r = new THREE.Mesh(geo, m); if (rx) r.rotation.x = Math.PI/2; else r.rotation.z = Math.PI/2; r.position.set(x,y,z); g.add(r); } });
 })();
 
-// ---------------------------------------------------------------- dummies (one solid color each, green front stripe, eyes + nose)
-const COLORS = [0xdc2626, 0x6d28d9];       // player 0 red, player 1 purple
+// ================================================================ dummies
+const COLORS = [0xdc2626, 0x6d28d9];
 const allMats = [];
-function makeDummy(color) {
+const R = { LeftToe:.035, RightToe:.035, LeftHeel:.04, RightHeel:.04, LeftAnkle:.05, RightAnkle:.05, LeftKnee:.065, RightKnee:.065,
+            LeftHip:.085, RightHip:.085, LeftShoulder:.07, RightShoulder:.07, LeftElbow:.055, RightElbow:.055, LeftWrist:.045, RightWrist:.045,
+            LeftHand:.045, RightHand:.045, LeftFingers:.035, RightFingers:.035, Core:.12, Neck:.06, Head:.11 };
+const BONES = [];   // [a, b, r1, r2]
+for (const s of ['Left', 'Right']) BONES.push(
+  [s+'Hip', s+'Knee', .08, .062], [s+'Knee', s+'Ankle', .062, .046], [s+'Ankle', s+'Heel', .04, .04],
+  [s+'Heel', s+'Toe', .04, .035], [s+'Ankle', s+'Toe', .04, .035],
+  [s+'Shoulder', s+'Elbow', .056, .046], [s+'Elbow', s+'Wrist', .046, .038], [s+'Wrist', s+'Hand', .04, .04], [s+'Hand', s+'Fingers', .036, .03],
+  [s+'Hip', 'Core', .09, .1], [s+'Shoulder', 'Neck', .07, .06]);
+BONES.push(['LeftHip', 'RightHip', .09, .09], ['Core', 'Neck', .13, .12], ['Neck', 'Head', .05, .05]);
+function makeDummy(color, p) {
   const root = new THREE.Group(); scene.add(root);
   const mat = new THREE.MeshStandardMaterial({ color, roughness: .6, metalness: .04 }); allMats.push(mat);
-  const stripeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-  const ball = (r, m = mat) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), m); s.castShadow = true; root.add(s); return s; };
+  const ball = r => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), mat); s.castShadow = true; root.add(s); return s; };
   const limb = (r1, r2, m = mat) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, 1, 16), m); c.castShadow = true; root.add(c); return c; };
-  const R = { LeftToe:.035, RightToe:.035, LeftHeel:.04, RightHeel:.04, LeftAnkle:.05, RightAnkle:.05, LeftKnee:.065, RightKnee:.065,
-              LeftHip:.085, RightHip:.085, LeftShoulder:.07, RightShoulder:.07, LeftElbow:.055, RightElbow:.055, LeftWrist:.045, RightWrist:.045,
-              LeftHand:.045, RightHand:.045, LeftFingers:.035, RightFingers:.035, Core:.12, Neck:.06, Head:.11 };
-  const balls = DATA.joints.map(n => ball(R[n]));
-  const S = (a, b, r1, r2) => ({ a: J[a], b: J[b], m: limb(r1, r2) });
-  const bones = [];
-  for (const s of ['Left', 'Right']) bones.push(
-    S(s+'Hip', s+'Knee', .08, .062), S(s+'Knee', s+'Ankle', .062, .046), S(s+'Ankle', s+'Heel', .04, .04),
-    S(s+'Heel', s+'Toe', .04, .035), S(s+'Ankle', s+'Toe', .04, .035),
-    S(s+'Shoulder', s+'Elbow', .056, .046), S(s+'Elbow', s+'Wrist', .046, .038), S(s+'Wrist', s+'Hand', .04, .04), S(s+'Hand', s+'Fingers', .036, .03),
-    S(s+'Hip', 'Core', .09, .1), S(s+'Shoulder', 'Neck', .07, .06));
-  bones.push(S('LeftHip', 'RightHip', .09, .09), S('Core', 'Neck', .13, .12), S('Neck', 'Head', .05, .05));
-  const stripe = limb(.022, .022, stripeMat);
+  const balls = DATA.joints.map((n, j) => { const b = ball(R[n]); b.userData = { p, j }; return b; });
+  const bones = BONES.map(([a, b, r1, r2]) => ({ a: J[a], b: J[b], m: limb(r1, r2) }));
+  const stripe = limb(.022, .022, new THREE.MeshBasicMaterial({ color: 0x22c55e }));
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), noseMat = new THREE.MeshBasicMaterial({ color: 0xffe600 });
   const head = balls[J.Head];
   for (const x of [.036, -.036]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.025, 14, 12), eyeMat); e.position.set(x, .022, .095); head.add(e); }
   const nose = new THREE.Mesh(new THREE.BoxGeometry(.028, .046, .044), noseMat); nose.position.set(0, -.012, .105); head.add(nose);
   return { root, mat, balls, bones, stripe, head };
 }
-const dummies = [makeDummy(COLORS[0]), makeDummy(COLORS[1])];
-const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3(), tA = new THREE.Vector3(), tB = new THREE.Vector3();
+const dummies = [makeDummy(COLORS[0], 0), makeDummy(COLORS[1], 1)];
+const pickables = [...dummies[0].balls, ...dummies[1].balls];
+const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
 function seg(mesh, a, b) {
   tmp.subVectors(b, a); const len = tmp.length();
   mesh.position.addVectors(a, b).multiplyScalar(.5);
   if (len > 1e-5) mesh.quaternion.setFromUnitVectors(up, tmp.normalize());
   mesh.scale.set(1, Math.max(len, 1e-4), 1);
 }
-function poseDummy(d, P) {   // P: array of 23 Vector3
+function poseDummy(d, P) {
   P.forEach((p, i) => d.balls[i].position.copy(p));
   for (const b of d.bones) seg(b.m, P[b.a], P[b.b]);
-  const spineUp = tA.subVectors(P[J.Neck], P[J.Core]).normalize();
-  const right = tB.subVectors(P[J.RightShoulder], P[J.LeftShoulder]);
+  const spineUp = new THREE.Vector3().subVectors(P[J.Neck], P[J.Core]).normalize();
+  const right = new THREE.Vector3().subVectors(P[J.RightShoulder], P[J.LeftShoulder]);
   const fwd = new THREE.Vector3().crossVectors(spineUp, right).normalize();
   seg(d.stripe, P[J.Core].clone().addScaledVector(fwd, .125), P[J.Neck].clone().addScaledVector(fwd, .07));
-  // head faces the chest direction, tipped with the neck
   const hUp = new THREE.Vector3().subVectors(P[J.Head], P[J.Neck]).normalize();
   const hFwd = fwd.clone().sub(hUp.clone().multiplyScalar(fwd.dot(hUp))).normalize();
   const hRight = new THREE.Vector3().crossVectors(hUp, hFwd);
   d.head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, hFwd));
 }
+const selMark = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true }));
+selMark.visible = false; scene.add(selMark);
 
-// ---------------------------------------------------------------- move playback
-let cur = null;          // { move, frames:[pose], times:[t], dur }
-let time = 0, playing = true, speed = 1, flip = false, swapCol = false;
-function loadMove(idx) {
-  const m = DATA.moves[idx];
-  let frames = m.f.map(decodePose);
-  // center the pair on the ring
-  const c0 = frames[0][0][J.Core], c1 = frames[0][1][J.Core];
-  const cx = (c0[0] + c1[0]) / 2, cz = (c0[2] + c1[2]) / 2;
-  frames = frames.map(f => f.map(pl => pl.map(p => [p[0] - cx, p[1], p[2] - cz])));
+// ================================================================ the current move
+// cur = { name, src:'library'|'mine', idx, frames:[pose], times:[sec], dur, m }
+let cur = null, time = 0, playing = true, speed = 1, tab = 'find';
+let sel = null, drag = null, undoStack = [];
+function autoTimes(frames) {
   const times = [0];
   for (let i = 1; i < frames.length; i++) {
     let mx = 0;
@@ -226,16 +288,26 @@ function loadMove(idx) {
     }
     times.push(times[i-1] + Math.min(0.8, Math.max(0.15, mx / 1.1)));
   }
-  cur = { idx, m, frames, times, dur: times[times.length - 1] };
-  time = 0;
-  document.getElementById('slider').max = Math.max(cur.dur, 0.001);
-  document.getElementById('tEnd').textContent = cur.dur.toFixed(2) + 's';
-  showInfo();
-  applyTime();
-  document.querySelectorAll('#list .row').forEach(r => r.classList.toggle('sel', +r.dataset.i === idx));
+  return times;
 }
-const cr = (p0, p1, p2, p3, t) => { const t2 = t*t, t3 = t2*t;
-  return .5 * ((2*p1) + (-p0+p2)*t + (2*p0-5*p1+4*p2-p3)*t2 + (-p0+3*p1-3*p2+p3)*t3); };
+function setMove(c) {
+  cur = c; time = 0; undoStack = []; sel = null; selMark.visible = false;
+  recalcDur();
+  $('fixName').textContent = cur.name; $('vidName').textContent = cur.name; $('saveName').value = cur.name;
+  $('selInfo').textContent = 'No joint picked yet'; $('saveMsg').textContent = '';
+  showInfo(); applyTime();
+  document.querySelectorAll('#list .row').forEach(r => r.classList.toggle('sel', cur.src === 'library' && +r.dataset.i === cur.idx));
+}
+function loadLibraryMove(idx) {
+  const m = DATA.moves[idx];
+  let frames = m.f.map(decodePose);
+  const c0 = frames[0][0][J.Core], c1 = frames[0][1][J.Core];
+  const cx = (c0[0] + c1[0]) / 2, cz = (c0[2] + c1[2]) / 2;
+  frames = frames.map(f => f.map(pl => pl.map(p => [p[0] - cx, p[1], p[2] - cz])));
+  setMove({ name: pretty(m.n), src: 'library', idx, m, frames, times: autoTimes(frames) });
+}
+function recalcDur() { cur.dur = cur.times[cur.times.length - 1]; $('slider').max = Math.max(cur.dur, 0.001); $('tEnd').textContent = cur.dur.toFixed(2) + 's'; drawTicks(); }
+const cr = (p0, p1, p2, p3, t) => { const t2 = t*t, t3 = t2*t; return .5 * ((2*p1) + (-p0+p2)*t + (2*p0-5*p1+4*p2-p3)*t2 + (-p0+3*p1-3*p2+p3)*t3); };
 function poseAt(t) {
   const { frames, times } = cur, n = frames.length;
   if (n === 1) return frames[0];
@@ -244,103 +316,264 @@ function poseAt(t) {
   const f0 = frames[Math.max(0, i-1)], f1 = frames[i], f2 = frames[i+1], f3 = frames[Math.min(n-1, i+2)];
   return [0, 1].map(p => f1[p].map((_, j) => [0,1,2].map(c => cr(f0[p][j][c], f1[p][j][c], f2[p][j][c], f3[p][j][c], u))));
 }
+const poseIndexAt = t => cur.times.findIndex(x => Math.abs(x - t) < 0.02);
 function applyTime() {
   if (!cur) return;
-  let pose = poseAt(time);
-  for (let p = 0; p < 2; p++) {
-    let pts = pose[p];
-    if (flip) pts = pts.map((_, j) => { const q = pts[MIRROR[j]]; return [-q[0], q[1], q[2]]; });
-    const vecs = pts.map(q => new THREE.Vector3(q[0], Math.max(q[1], 0.02), q[2]));
-    poseDummy(dummies[p], vecs);
-  }
-  const { times } = cur; let k = 0; while (k < times.length - 1 && time >= times[k+1] - 1e-6) k++;
-  document.getElementById('tNow').textContent = time.toFixed(2) + 's';
-  document.getElementById('slider').value = time;
-  document.getElementById('poseInfo').textContent = cur.frames.length > 1 ? `Pose ${k+1} of ${cur.frames.length}` : 'Still position';
+  const pose = poseAt(Math.min(time, cur.dur));
+  for (let p = 0; p < 2; p++) poseDummy(dummies[p], pose[p].map(q => new THREE.Vector3(q[0], Math.max(q[1], 0.02), q[2])));
+  if (sel) { selMark.position.copy(dummies[sel.p].balls[sel.j].position); selMark.scale.setScalar(R[DATA.joints[sel.j]] + 0.03); }
+  let k = 0; while (k < cur.times.length - 1 && time >= cur.times[k+1] - 1e-6) k++;
+  $('tNow').textContent = Math.min(time, cur.dur).toFixed(2) + 's';
+  $('slider').value = time;
+  const at = poseIndexAt(time);
+  $('poseInfo').textContent = cur.frames.length > 1 ? (at >= 0 ? `On pose ${at+1} of ${cur.frames.length}` : `Between pose ${k+1} and ${k+2}`) : 'Still position';
 }
-window.__wm = { loadMove, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false) };
+function drawTicks() { $('ticks').innerHTML = cur.dur > 0 ? cur.times.map(t => `<i style="left:${(t / cur.dur) * 100}%"></i>`).join('') : ''; }
 
-// ---------------------------------------------------------------- finding moves
+// ================================================================ tab 1: find
 const nameOf = n => DATA.nodes[n].n || 'an unnamed position';
-const pretty = s => s.replace(/\s+/g, ' ').trim();
-const catSel = document.getElementById('cat');
-catSel.innerHTML = '<option value="">All kinds of moves</option>' + DATA.cats.map(c => `<option>${c}</option>`).join('');
+$('cat').innerHTML = '<option value="">All kinds of moves</option>' + DATA.cats.map(c => `<option>${c}</option>`).join('');
 function refreshList() {
-  const q = document.getElementById('search').value.trim().toLowerCase();
-  const c = catSel.value, showPos = document.getElementById('showPos').checked;
+  const q = $('search').value.trim().toLowerCase(), c = $('cat').value, showPos = $('showPos').checked;
   const rows = [];
   DATA.moves.forEach((m, i) => {
     if (m.k === 'pos' && !showPos) return;
     if (c && !m.c.includes(c)) return;
-    if (q) {
-      const hay = (m.n + ' ' + m.t.join(' ') + ' ' + nameOf(m.a) + ' ' + nameOf(m.b)).toLowerCase().replace(/_/g, ' ');
-      if (!hay.includes(q)) return;
-    }
+    if (q) { const hay = pretty(m.n + ' ' + m.t.join(' ') + ' ' + nameOf(m.a) + ' ' + nameOf(m.b)).toLowerCase().replace(/_/g, ' ');
+             if (!hay.includes(q)) return; }
     rows.push(i);
   });
-  document.getElementById('count').textContent = rows.length + ' found';
-  const list = document.getElementById('list');
-  list.innerHTML = rows.slice(0, 300).map(i => { const m = DATA.moves[i];
-    return `<div class="row ${cur && cur.idx === i ? 'sel' : ''}" data-i="${i}"><div class="font-semibold">${pretty(m.n)}${m.k === 'pos' ? ' <span class="chip">still</span>' : ''}</div>
+  $('count').textContent = rows.length + ' found';
+  $('list').innerHTML = rows.slice(0, 300).map(i => { const m = DATA.moves[i];
+    return `<div class="row ${cur && cur.src === 'library' && cur.idx === i ? 'sel' : ''}" data-i="${i}"><div class="font-semibold">${pretty(m.n)}${m.k === 'pos' ? ' <span class="chip">still</span>' : ''}</div>
       <div class="text-[12px] text-zinc-400 truncate">${pretty(nameOf(m.a))} → ${pretty(nameOf(m.b))}</div></div>`; }).join('')
-    + (rows.length > 300 ? `<div class="text-[13px] text-zinc-500 p-2">Showing the first 300 — type more to narrow it down.</div>` : '');
+    + (rows.length > 300 ? `<div class="text-[13px] text-zinc-500 p-2">Showing the first 300. Type more to narrow it down.</div>` : '');
 }
-document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadMove(+r.dataset.i); setPlaying(true); } });
-['search', 'cat', 'showPos'].forEach(id => document.getElementById(id).addEventListener('input', refreshList));
-
+$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadLibraryMove(+r.dataset.i); setPlaying(true); } });
+['search', 'cat', 'showPos'].forEach(id => $(id).addEventListener('input', refreshList));
 function showInfo() {
+  $('mName').textContent = cur.name;
+  if (cur.src !== 'library') {
+    $('mCats').innerHTML = '<span class="chip">My move</span>'; $('mFrom').textContent = ''; $('mTo').textContent = '';
+    $('nextList').innerHTML = '<div class="text-[14px] text-zinc-500">This is one of your own moves.</div>'; return;
+  }
   const m = cur.m;
-  document.getElementById('mName').textContent = pretty(m.n);
-  document.getElementById('mCats').innerHTML = m.c.map(c => `<span class="chip">${c}</span>`).join(' ');
-  document.getElementById('mFrom').innerHTML = m.k === 'pos' ? 'A still position' : `<b>Starts:</b> ${pretty(nameOf(m.a))}`;
-  document.getElementById('mTo').innerHTML = m.k === 'pos' ? '' : `<b>Ends:</b> ${pretty(nameOf(m.b))}`;
+  $('mCats').innerHTML = m.c.map(c => `<span class="chip">${c}</span>`).join(' ');
+  $('mFrom').innerHTML = m.k === 'pos' ? 'A still position' : `<b>Starts:</b> ${pretty(nameOf(m.a))}`;
+  $('mTo').innerHTML = m.k === 'pos' ? '' : `<b>Ends:</b> ${pretty(nameOf(m.b))}`;
   const nexts = [];
   DATA.moves.forEach((x, i) => { if (x.k === 'move' && x.a === m.b && i !== cur.idx) nexts.push(i); });
-  document.getElementById('nextList').innerHTML = nexts.length
+  $('nextList').innerHTML = nexts.length
     ? nexts.map(i => `<div class="row" data-i="${i}"><div class="font-semibold">${pretty(DATA.moves[i].n)}</div><div class="text-[12px] text-zinc-400">→ ${pretty(nameOf(DATA.moves[i].b))}</div></div>`).join('')
     : '<div class="text-[14px] text-zinc-500">Nothing follows this one yet.</div>';
 }
-document.getElementById('nextList').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadMove(+r.dataset.i); setPlaying(true); } });
+$('nextList').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadLibraryMove(+r.dataset.i); setPlaying(true); } });
 
-// ---------------------------------------------------------------- controls
-function setPlaying(v) { playing = v; const b = document.getElementById('btnPlay'); b.textContent = v ? 'Pause' : 'Play'; }
-document.getElementById('btnPlay').onclick = () => { if (!playing && cur && time >= cur.dur - 1e-3) time = 0; setPlaying(!playing); };
+// ================================================================ tab 2: fix (drag editor)
+// Length lock: after a joint is dragged, every bone (and the shape of the chest and hips) is pulled back to its length.
+const LINKS = BONES.map(([a, b]) => [J[a], J[b]]);
+for (const [a, b] of [['LeftShoulder','RightShoulder'], ['LeftShoulder','Core'], ['RightShoulder','Core'], ['LeftHip','Neck'], ['RightHip','Neck'],
+  ['LeftShoulder','LeftHip'], ['RightShoulder','RightHip'], ['LeftShoulder','RightHip'], ['RightShoulder','LeftHip'], ['Head','LeftShoulder'], ['Head','RightShoulder'],
+  ['LeftWrist','LeftFingers'], ['RightWrist','RightFingers'], ['LeftHeel','LeftKnee'], ['RightHeel','RightKnee']]) LINKS.push([J[a], J[b]]);
+const HEAVY = new Set(['Core','Neck','LeftHip','RightHip','LeftShoulder','RightShoulder'].map(n => J[n]));
+function lockLengths(pts, rest, pinned) {
+  const w = pts.map((_, j) => j === pinned ? 0 : HEAVY.has(j) ? 0.15 : 1);
+  for (let it = 0; it < 60; it++) {
+    LINKS.forEach(([a, b], k) => {
+      const A = pts[a], B = pts[b], dx = B[0]-A[0], dy = B[1]-A[1], dz = B[2]-A[2];
+      const d = Math.hypot(dx, dy, dz) || 1e-6, ws = w[a] + w[b]; if (!ws) return;
+      const corr = (d - rest[k]) / d / ws;
+      A[0] += dx*corr*w[a]; A[1] += dy*corr*w[a]; A[2] += dz*corr*w[a];
+      B[0] -= dx*corr*w[b]; B[1] -= dy*corr*w[b]; B[2] -= dz*corr*w[b];
+    });
+    for (const p of pts) if (p[1] < 0.02) p[1] = 0.02;
+  }
+}
+const restOf = pts => LINKS.map(([a, b]) => Math.hypot(pts[b][0]-pts[a][0], pts[b][1]-pts[a][1], pts[b][2]-pts[a][2]));
+const snapshot = () => ({ frames: cur.frames.map(clonePose), times: cur.times.slice() });
+function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 60) undoStack.shift(); }
+function poseHere() {   // make sure there is a pose at the current time; return its index
+  let i = poseIndexAt(time);
+  if (i >= 0) { time = cur.times[i]; return i; }
+  const p = clonePose(poseAt(time));
+  let k = 0; while (k < cur.times.length && cur.times[k] < time) k++;
+  cur.frames.splice(k, 0, p); cur.times.splice(k, 0, time); recalcDur();
+  return k;
+}
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
+function setMouse(e) { const r = renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera); }
+function startDrag(e) {
+  if (tab !== 'fix' || !cur) return false;
+  setMouse(e);
+  // pick the joint whose center is closest to the mouse on screen (front one wins a tie)
+  const r = renderer.domElement.getBoundingClientRect(); let best = null;
+  for (const b of pickables) {
+    const v = b.position.clone().project(camera);
+    if (v.z > 1) continue;
+    const sx = (v.x + 1) / 2 * r.width, sy = (1 - v.y) / 2 * r.height;
+    const edge = b.position.clone().add(new THREE.Vector3(0, R[DATA.joints[b.userData.j]], 0)).project(camera);
+    const rad = Math.abs((1 - edge.y) / 2 * r.height - sy) + 10;
+    const d = Math.hypot(sx - (e.clientX - r.left), sy - (e.clientY - r.top));
+    if (d <= rad && (!best || d < best.d - 4 || (Math.abs(d - best.d) <= 4 && v.z < best.z))) best = { b, d, z: v.z };
+  }
+  if (!best) return false;
+  setPlaying(false);
+  const { p, j } = best.b.userData;
+  sel = { p, j }; selMark.visible = true;
+  $('selInfo').textContent = `Picked: ${p === 0 ? 'red' : 'purple'} wrestler's ${JN[DATA.joints[j]]}`;
+  pushUndo();
+  const fi = poseHere();
+  const pts = cur.frames[fi][p];
+  drag = { fi, p, j, rest: restOf(pts), moved: false };
+  plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(...pts[j]));
+  controls.enabled = false;
+  applyTime();
+  return true;
+}
+function moveDrag(e) {
+  if (!drag) return;
+  setMouse(e);
+  if (!ray.ray.intersectPlane(plane, hit)) return;
+  const pts = cur.frames[drag.fi][drag.p];
+  pts[drag.j] = [hit.x, Math.max(hit.y, 0.02), hit.z];
+  lockLengths(pts, drag.rest, drag.j);
+  drag.moved = true; applyTime();
+}
+function endDrag() { if (!drag) return; if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; }
+// capture phase so the camera does not also turn while a joint is being dragged
+renderer.domElement.addEventListener('pointerdown', e => { if (startDrag(e)) { e.stopImmediatePropagation(); renderer.domElement.setPointerCapture(e.pointerId); } }, true);
+renderer.domElement.addEventListener('pointermove', moveDrag);
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+window.__drag = { startDrag, moveDrag, endDrag };
+
+$('btnUndo').onclick = () => { const s = undoStack.pop(); if (!s) return; cur.frames = s.frames; cur.times = s.times; recalcDur(); time = Math.min(time, cur.dur); applyTime(); };
+$('btnPrevPose').onclick = () => { setPlaying(false); const t = [...cur.times].reverse().find(x => x < time - 0.021); time = t ?? 0; applyTime(); };
+$('btnNextPose').onclick = () => { setPlaying(false); const t = cur.times.find(x => x > time + 0.021); time = t ?? cur.dur; applyTime(); };
+$('btnDelPose').onclick = () => {
+  const i = poseIndexAt(time);
+  if (i < 0) { $('saveMsg').textContent = 'Move the timeline onto a yellow mark first, then press Remove this pose.'; return; }
+  if (cur.frames.length <= 2) { $('saveMsg').textContent = 'A move needs at least 2 poses, so this one stays.'; return; }
+  pushUndo(); cur.frames.splice(i, 1); cur.times.splice(i, 1);
+  if (i === 0) { const d = cur.times[0]; cur.times = cur.times.map(t => t - d); }
+  recalcDur(); time = Math.min(time, cur.dur); applyTime();
+};
+$('btnFlip').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => f.map(pl => pl.map((_, j) => { const q = pl[MIRROR[j]]; return [-q[0], q[1], q[2]]; }))); applyTime(); };
+$('btnSwapW').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => [f[1], f[0]]); applyTime(); };
+
+// save / open your own move files (.json)
+async function saveMove() {
+  const name = ($('saveName').value || cur.name || 'my move').trim();
+  const data = { app: 'Wrestling Studio', version: 1, name,
+    times: cur.times.map(t => +t.toFixed(4)), frames: cur.frames.map(f => f.map(pl => pl.map(p => p.map(v => +v.toFixed(4))))) };
+  const text = JSON.stringify(data), file = (name.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'my move') + '.json';
+  try {
+    if (window.showSaveFilePicker) {
+      const h = await showSaveFilePicker({ suggestedName: file, types: [{ description: 'Wrestling move', accept: { 'application/json': ['.json'] } }] });
+      const w = await h.createWritable(); await w.write(text); await w.close();
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = file; a.click();
+    }
+    cur.name = name; cur.src = 'mine'; $('fixName').textContent = name; $('vidName').textContent = name; showInfo();
+    $('saveMsg').textContent = `Saved "${file}".`;
+  } catch (err) { if (err.name !== 'AbortError') $('saveMsg').textContent = 'Could not save: ' + err.message; }
+}
+$('btnSave').onclick = saveMove;
+const openFile = () => $('fileIn').click();
+$('btnOpen1').onclick = openFile; $('btnOpen2').onclick = openFile;
+$('fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d.frames || !d.times) throw new Error('this is not a Wrestling Studio move file.');
+    setMove({ name: d.name || f.name, src: 'mine', idx: -1, m: null, frames: d.frames, times: d.times });
+    $('openMsg').textContent = ''; setPlaying(tab !== 'fix');
+  } catch (err) { const msg = 'Could not open that file: ' + err.message; $('openMsg').textContent = msg; $('saveMsg').textContent = msg; }
+});
+
+// ================================================================ tab 3: record a video
+let recording = false;
+$('btnRec').onclick = () => {
+  if (recording || !cur) return;
+  if (cur.dur <= 0) { $('recMsg').textContent = 'This is a still position. Pick a move that moves.'; return; }
+  const stream = renderer.domElement.captureStream(30);
+  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12000000 });
+  const chunks = [];
+  rec.ondataavailable = ev => ev.data.size && chunks.push(ev.data);
+  rec.onstop = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+    a.download = (cur.name.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'move') + '.webm'; a.click();
+    recording = false; $('btnRec').disabled = false; $('recMsg').textContent = 'Done. The video is in your Downloads folder.';
+  };
+  recording = true; $('btnRec').disabled = true; selMark.visible = false;
+  speed = 1; document.querySelectorAll('.spd').forEach(x => x.classList.toggle('on', x.dataset.s === '1'));
+  time = 0; applyTime(); setPlaying(true);
+  rec.start(200);
+  const t0 = performance.now();
+  const tick = () => {
+    const s = (performance.now() - t0) / 1000;
+    $('recMsg').textContent = `Recording… ${s.toFixed(1)}s of ${(cur.dur + 0.5).toFixed(1)}s`;
+    if (s >= cur.dur + 0.5) { rec.stop(); return; }
+    requestAnimationFrame(tick);
+  };
+  tick();
+};
+
+// ================================================================ shared controls
+function setPlaying(v) { playing = v; $('btnPlay').textContent = v ? 'Pause' : 'Play'; }
+$('btnPlay').onclick = () => { if (!playing && cur && time >= cur.dur - 1e-3) time = 0; setPlaying(!playing); };
 const step = dir => { if (!cur) return; setPlaying(false); time = Math.min(cur.dur, Math.max(0, time + dir / 30)); applyTime(); };
-document.getElementById('btnPrev').onclick = () => step(-1);
-document.getElementById('btnNext').onclick = () => step(1);
-document.getElementById('btnStart').onclick = () => { time = 0; applyTime(); setPlaying(true); };
-document.getElementById('slider').addEventListener('input', e => { setPlaying(false); time = +e.target.value; applyTime(); });
+$('btnPrev').onclick = () => step(-1); $('btnNext').onclick = () => step(1);
+$('btnStart').onclick = () => { time = 0; applyTime(); setPlaying(true); };
+$('slider').addEventListener('input', e => { setPlaying(false); time = +e.target.value; applyTime(); });
 document.querySelectorAll('.spd').forEach(b => b.onclick = () => { document.querySelectorAll('.spd').forEach(x => x.classList.remove('on')); b.classList.add('on'); speed = +b.dataset.s; });
-document.getElementById('btnFlip').onclick = e => { flip = !flip; e.target.classList.toggle('on', flip); applyTime(); };
-document.getElementById('btnSwap').onclick = e => { swapCol = !swapCol; e.target.classList.toggle('on', swapCol);
+let swapCol = false;
+$('btnSwapC').onclick = e => { swapCol = !swapCol; e.target.classList.toggle('on', swapCol);
   dummies[0].mat.color.setHex(COLORS[swapCol ? 1 : 0]); dummies[1].mat.color.setHex(COLORS[swapCol ? 0 : 1]); };
 let xray = false;
-document.getElementById('btnXray').onclick = e => { xray = !xray; e.target.classList.toggle('on', xray);
-  allMats.forEach(m => { m.transparent = xray; m.opacity = xray ? .55 : 1; m.needsUpdate = true; }); };
+$('btnXray').onclick = e => { xray = !xray; e.target.classList.toggle('on', xray); allMats.forEach(m => { m.transparent = xray; m.opacity = xray ? .55 : 1; m.needsUpdate = true; }); };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
-  if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnPlay').click(); }
-  else if (e.code === 'ArrowLeft') step(-1); else if (e.code === 'ArrowRight') step(1); });
+  if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
+  else if (e.code === 'ArrowLeft') step(-1); else if (e.code === 'ArrowRight') step(1);
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && tab === 'fix') $('btnUndo').click(); });
 
-const CAMS = { broadcast: [[2.6, 1.9, 3.9], [0, .8, 0]], side: [[4.2, 1.1, 0], [0, .7, 0]],
+const CAMS = { broadcast: [[2.6, 1.9, 3.9], [0, .8, 0]], ringside: [[3.3, 1.05, 1.4], [0, .75, 0]],
                close: [[1.6, 1.0, 1.9], [0, .7, 0]], overhead: [[0.1, 5.2, 1.2], [0, .5, 0]] };
 let camMove = null;
 document.querySelectorAll('.cam').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.cam').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.cam').forEach(x => x.classList.toggle('on', x.dataset.cam === b.dataset.cam));
   const [p, t] = CAMS[b.dataset.cam];
   camMove = { p0: camera.position.clone(), p1: new THREE.Vector3(...p), t0: controls.target.clone(), t1: new THREE.Vector3(...t), a: 0 };
 });
 controls.addEventListener('start', () => camMove = null);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-// ---------------------------------------------------------------- go
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('pFind').classList.toggle('hidden2', t !== 'find'); $('pInfo').classList.toggle('hidden2', t !== 'find');
+  $('pFix').classList.toggle('hidden2', t !== 'fix'); $('pVideo').classList.toggle('hidden2', t !== 'video');
+  $('pCam').classList.toggle('hidden2', t === 'video');
+  selMark.visible = t === 'fix' && !!sel;
+  if (t === 'fix') setPlaying(false);
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+window.__wm = { loadLibraryMove, setTab, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false), get cur() { return cur; }, dummies };
+
+// ================================================================ go
 refreshList();
 const start = DATA.moves.findIndex(m => m.k === 'move' && /fireman/i.test(m.n) && m.f.length >= 5);
-loadMove(start >= 0 ? start : DATA.moves.findIndex(m => m.k === 'move'));
+loadLibraryMove(start >= 0 ? start : DATA.moves.findIndex(m => m.k === 'move'));
 const clock = new THREE.Clock();
 (function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), .05);
-  if (playing && cur && cur.dur > 0) { time += dt * speed; if (time > cur.dur + 0.6) time = 0; applyTime(); }
+  if (playing && cur && cur.dur > 0 && !drag) {
+    time += dt * speed;
+    if (time > cur.dur + 0.6) time = recording ? cur.dur : 0;
+    applyTime();
+  }
   if (camMove) { camMove.a = Math.min(1, camMove.a + dt * 3); const s = camMove.a * camMove.a * (3 - 2 * camMove.a);
     camera.position.lerpVectors(camMove.p0, camMove.p1, s); controls.target.lerpVectors(camMove.t0, camMove.t1, s); if (camMove.a >= 1) camMove = null; }
   controls.update(); renderer.render(scene, camera);

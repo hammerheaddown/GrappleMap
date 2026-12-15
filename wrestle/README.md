@@ -6,4 +6,4 @@ A plain JavaScript + three.js wrestling move library built on the GrappleMap dat
 - `moves.js` — all moves, built from `../GrappleMap.txt`.
 - `tools/build_moves.py` — rebuilds `moves.js` (`python tools/build_moves.py`).
 
-Coming next: drag-the-joints editor, Flip sides / Swap wrestlers, save new moves, Move Player cameras + recording.
+Tabs: 1. Find a move (library + search), 2. Fix a move (drag any joint at any moment, lengths stay locked; undo, flip sides, swap wrestlers, save/open .json moves), 3. Make a video (TV cameras + record to .webm).
