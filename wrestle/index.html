@@ -121,6 +121,29 @@
   </div>
 
   <div class="sect flex flex-col gap-2">
+    <div class="lbl">Move the whole wrestler (about 1 inch)</div>
+    <div class="text-[13px] text-zinc-400">Click any joint on the wrestler first. The whole body moves, nothing bends.</div>
+    <div class="grid grid-cols-3 gap-2">
+      <button class="btn wnudge" data-n="up">▲ Up</button>
+      <button class="btn wnudge" data-n="closer">Closer</button>
+      <button class="btn wnudge" data-n="left">◀ Left</button>
+      <button class="btn wnudge" data-n="down">▼ Down</button>
+      <button class="btn wnudge" data-n="farther">Farther</button>
+      <button class="btn wnudge" data-n="right">Right ▶</button>
+    </div>
+    <label class="chk"><input id="optWAll" type="checkbox"> Move it in every pose (the whole move)</label>
+  </div>
+
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Body going through the other body?</div>
+    <div class="text-[13px] text-zinc-400">Click any joint on the wrestler that should move. It backs that body out, then pushes any arm or leg that is still inside back out.</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnSep" class="btn">Fix it in this pose</button>
+      <button id="btnSepAll" class="btn">Fix it in every pose</button>
+    </div>
+  </div>
+
+  <div class="sect flex flex-col gap-2">
     <label class="chk"><input id="optSolid" type="checkbox" checked> Bodies are solid (no going through)</label>
     <label class="chk"><input id="optGhost" type="checkbox"> Show ghosts (pose before and after)</label>
     <label class="chk"><input id="optWhole" type="checkbox"> Move whole body when dragging</label>
@@ -618,6 +641,88 @@ function solve(p, fi, free, pinnedSet, rest, solid, skip) {
     for (const q of pts) if (q[1] < 0.02) q[1] = 0.02;
   }
 }
+// ---- keep the two bodies apart
+const TRUNK = new Set([...BODYJ, J.Head]);
+const TRUNK_BONES = BONEJ.filter(([a, b]) => TRUNK.has(a) && TRUNK.has(b));
+function trunkCaps(P) {
+  const caps = TRUNK_BONES.map(([a, b, r]) => ({ A: P[a], B: P[b], r }));
+  caps.push({ A: P[J.Head], B: P[J.Head], r: .11 }, { A: P[J.Core], B: P[J.Core], r: .12 }, { A: P[J.LeftShoulder], B: P[J.RightShoulder], r: .07 });
+  return caps;
+}
+function trunkSamples(P) {
+  const out = [...TRUNK].map(j => [P[j], RJ[j]]);
+  for (const [a, b, r] of TRUNK_BONES) out.push([[(P[a][0]+P[b][0])/2, (P[a][1]+P[b][1])/2, (P[a][2]+P[b][2])/2], r]);
+  return out;
+}
+// slide wrestler p (whole body, no bending) until its body and head are out of the other body; returns how far it moved
+function backOut(p, fi) {
+  // bodies may squash into each other a little (real wrestlers touch); only real "going through" is fixed
+  const pts = cur.frames[fi][p], caps = trunkCaps(cur.frames[fi][1 - p]); let total = 0;
+  const pen = (P, r) => {   // deepest push needed for point P (radius r) to get out of the other body
+    let best = null, bl = 0;
+    for (const c of caps) {
+      const ab = [c.B[0]-c.A[0], c.B[1]-c.A[1], c.B[2]-c.A[2]], L2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+      let t = L2 > 1e-9 ? ((P[0]-c.A[0])*ab[0] + (P[1]-c.A[1])*ab[1] + (P[2]-c.A[2])*ab[2]) / L2 : 0; t = Math.max(0, Math.min(1, t));
+      let d = [P[0]-c.A[0]-ab[0]*t, P[1]-c.A[1]-ab[1]*t, P[2]-c.A[2]-ab[2]*t], dl = Math.hypot(...d);
+      const need = (c.r + r) * 0.7;
+      if (dl < need) {
+        if (dl < 1e-6) { const C = cur.frames[fi][p][J.Core], O = cur.frames[fi][1-p][J.Core]; d = [C[0]-O[0], C[1]-O[1], C[2]-O[2]]; dl = Math.hypot(...d) || 1; }
+        const k = (need - dl); if (k > bl) { bl = k; best = d.map(v => v / dl * k); }
+      }
+    }
+    return [best, bl];
+  };
+  for (let it = 0; it < 40; it++) {
+    let best = null, bl = 0;
+    for (const [P, r] of trunkSamples(pts)) { const [v, l] = pen(P, r); if (l > bl) { bl = l; best = v; } }
+    if (!best || bl < 0.01) break;
+    const k = (bl + 0.003) / bl; for (const q of pts) { q[0] += best[0]*k; q[1] += best[1]*k; q[2] += best[2]*k; } total += bl + 0.003;
+  }
+  let minY = Infinity; for (const q of pts) minY = Math.min(minY, q[1]); if (minY < 0.02) for (const q of pts) q[1] += 0.02 - minY;
+  return total;
+}
+// push any arm, leg or head of wrestler p that is still inside a body back out (body stays put)
+function limbsOut(p, fi) {
+  let n = 0;
+  for (const k in LIMBS) {
+    if (k === 'head') continue;   // the head moves with the body (backOut), never bent on its own
+    const limb = LIMBS[k], skip = new Set([...limb.chain, limb.root]), caps = capsulesFor(p, fi, skip), pts = cur.frames[fi][p];
+    const deep = j => { const Q = pts[j].slice(); pushPoint(Q, RJ[j], caps); return Math.hypot(Q[0]-pts[j][0], Q[1]-pts[j][1], Q[2]-pts[j][2]) > 0.03; };
+    if (!limb.chain.some(deep)) continue;
+    solve(p, fi, new Set(limb.chain), new Set(), restOf(pts), true, skip); n++;
+  }
+  return n;
+}
+function separate(p, fi) { const d = backOut(p, fi), n = limbsOut(p, fi); return { d, n }; }
+$('btnSep').onclick = () => {
+  if (needPick()) return;
+  let r; editHere(fi => { r = separate(sel.p, fi); });
+  $('fixMsg').textContent = r.d < 0.01 && !r.n ? `The ${WHO[sel.p]} wrestler was not inside the other body here.`
+    : `Fixed: moved the ${WHO[sel.p]} wrestler back ${(r.d * 39.37).toFixed(1)} inches` + (r.n ? ` and pushed ${r.n} arm/leg${r.n > 1 ? 's' : ''} out.` : '.');
+};
+$('btnSepAll').onclick = () => {
+  if (needPick()) return;
+  pushUndo(); let fixed = 0;
+  cur.frames.forEach((_, fi) => { const r = separate(sel.p, fi); if (r.d >= 0.01 || r.n) fixed++; });
+  applyTime(); changed();
+  $('fixMsg').textContent = fixed ? `Fixed ${fixed} pose${fixed > 1 ? 's' : ''} for the ${WHO[sel.p]} wrestler. Press Play and watch the in-between moments too.` : 'No pose had the bodies going through each other.';
+};
+// move the whole picked wrestler (no bending)
+document.querySelectorAll('.wnudge').forEach(b => b.onclick = () => {
+  if (needPick()) return;
+  const step = 0.025, fwd = camera.getWorldDirection(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
+  const dir = { up: up.clone(), down: up.clone().negate(), left: right.clone().negate(), right, closer: fwd.clone().negate(), farther: fwd }[b.dataset.n];
+  const shift = (fi) => {
+    const pts = cur.frames[fi][sel.p]; let d = dir.clone().multiplyScalar(step);
+    let minY = Infinity; for (const q of pts) minY = Math.min(minY, q[1] + d.y); if (minY < 0.02) d.y += 0.02 - minY;
+    for (const q of pts) { q[0] += d.x; q[1] += d.y; q[2] += d.z; }
+    if ($('optSolid').checked) backOut(sel.p, fi);
+  };
+  if ($('optWAll').checked) { pushUndo(); cur.frames.forEach((_, fi) => shift(fi)); applyTime(); changed(); }
+  else editHere(shift);
+  $('fixMsg').textContent = '';
+});
 // how far a joint can be from the joint its limb hangs from
 function reachOf(limb, j, pts) {
   let r = 0, prev = limb.root;
@@ -634,6 +739,7 @@ function placeJoint(p, fi, j, target, rest) {
     let minY = Infinity; for (const q of pts) minY = Math.min(minY, q[1] + d[1]);
     if (minY < 0.02) d[1] += 0.02 - minY;
     for (const q of pts) { q[0] += d[0]; q[1] += d[1]; q[2] += d[2]; }
+    if (solid) backOut(p, fi);
     return;
   }
   const T = target.slice();
