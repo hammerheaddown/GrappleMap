@@ -182,6 +182,9 @@
   <div class="text-xl font-extrabold">Load a move</div>
   <div class="text-[15px] text-zinc-300 leading-relaxed">Open a move file (.json): one you saved in "Fix a move", or one Gemini made for you.</div>
   <button id="btnLoad" class="btn green big">📂 Choose a move file</button>
+  <div class="text-[15px] text-zinc-300 font-bold mt-1">Or paste the move here:</div>
+  <textarea id="pasteJson" rows="7" class="w-full rounded-lg bg-black/40 border border-white/15 p-2 text-[13px] font-mono" placeholder="Paste the JSON from Gemini (or the checker) here"></textarea>
+  <button id="btnPaste" class="btn green big">📋 Load what I pasted</button>
   <div id="loadMsg" class="text-[16px] leading-relaxed"></div>
   <div id="loadNext" class="hidden2 grid grid-cols-2 gap-2">
     <button class="btn big" data-go="fix">Fix it</button>
@@ -954,21 +957,29 @@ function checkMove(d) {
   }
   return '';
 }
-$('fileIn').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+function loadMoveText(text, label) {
   $('loadNext').classList.add('hidden2');
   let d;
-  try { d = JSON.parse(await f.text()); }
-  catch { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open "${f.name}".</b><br>It is not a move file (it is not JSON). Make sure you saved Gemini's code block as a .json file.</span>`; return; }
+  try { d = JSON.parse(text.trim().replace(/^```(json)?/i, '').replace(/```$/, '')); }
+  catch { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open ${label}.</b><br>It is not a move (it is not JSON). Copy the whole thing, from the first { to the last }.</span>`; return; }
   const problem = checkMove(d);
-  if (problem) { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open "${f.name}".</b><br>${problem}</span>`; return; }
+  if (problem) { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open ${label}.</b><br>${problem}</span>`; return; }
   const times = d.times.map(t => t - d.times[0]);
-  setMove({ name: d.name || f.name.replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times,
+  setMove({ name: d.name || label.replace(/^"|"$/g, '').replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times,
     unsure: Array.isArray(d.unsure) && d.unsure.length === d.frames.length ? d.unsure : null, clipRange: d.clipRange || null });
   $('loadMsg').innerHTML = `<span class="text-green-300"><b>Loaded: ${cur.name}</b></span><br><span class="text-zinc-300">${cur.frames.length} poses, ${cur.dur.toFixed(2)} seconds long.</span>`;
   $('loadNext').classList.remove('hidden2');
   setPlaying(true);
+}
+$('fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  loadMoveText(await f.text(), `"${f.name}"`);
 });
+$('btnPaste').onclick = () => {
+  const t = $('pasteJson').value;
+  if (!t.trim()) { $('loadMsg').innerHTML = '<span class="text-red-300"><b>The paste box is empty.</b><br>Paste the move JSON in first.</span>'; return; }
+  loadMoveText(t, 'the pasted move');
+};
 
 // ---------------- auto-save (kept in this browser; offered back next time)
 let saveTimer = null;

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wrestling Move Checker</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0d12;color:#e5e7eb;font:16px system-ui,sans-serif;overflow:hidden}
+  #view{position:fixed;inset:0}
+  #side{position:fixed;top:12px;left:12px;bottom:12px;width:380px;background:#151821ee;border:1px solid #2a2f3c;border-radius:12px;padding:14px;overflow:auto}
+  h1{font-size:20px;margin:0 0 8px}
+  textarea{width:100%;height:140px;background:#0b0d12;color:#e5e7eb;border:1px solid #333;border-radius:8px;font:12px monospace;box-sizing:border-box}
+  button{background:#6d28d9;color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:16px;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}
+  button.gray{background:#2a2f3c}
+  #probs div{padding:6px 8px;margin:4px 0;border-radius:6px;background:#3b1d1d;font-size:14px;cursor:pointer}
+  #probs div.ok{background:#14321f;cursor:default}
+  #bar{position:fixed;left:410px;right:12px;bottom:12px;background:#151821ee;border:1px solid #2a2f3c;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center}
+  #bar input{flex:1}
+  #info{min-width:190px;font-size:15px}
+  .key{font-size:13px;color:#9ca3af}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="side">
+  <h1>Wrestling Move Checker</h1>
+  <div class="key">Red = wrestler 1 (frames[i][0]) · Purple = wrestler 2 (frames[i][1]) · White ball = head · Green stripe = front of chest</div>
+  <p style="margin:10px 0 4px"><b>Paste the move JSON here:</b></p>
+  <textarea id="txt" placeholder='{"app":"Wrestling Studio","version":1,"name":"...","times":[...],"frames":[...]}'></textarea>
+  <button id="go">Show it</button>
+  <h1 style="margin-top:14px">Problems found</h1>
+  <div class="key">Click a problem to jump to that pose.</div>
+  <div id="probs"></div>
+</div>
+<div id="bar">
+  <button id="play">Pause</button>
+  <button class="gray" id="prev">◀ Pose</button><button class="gray" id="next">Pose ▶</button>
+  <input id="slider" type="range" min="0" max="1000" value="0">
+  <div id="info"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ====== PUT THE MOVE HERE (or paste it in the box on the page) ======
+const MOVE = null;
+// ===================================================================
+
+const JOINTS = ['LeftToe','RightToe','LeftHeel','RightHeel','LeftAnkle','RightAnkle','LeftKnee','RightKnee','LeftHip','RightHip',
+  'LeftShoulder','RightShoulder','LeftElbow','RightElbow','LeftWrist','RightWrist','LeftHand','RightHand','LeftFingers','RightFingers','Core','Neck','Head'];
+const J = Object.fromEntries(JOINTS.map((n, i) => [n, i]));
+// body parts and their correct lengths in meters
+const LEN = [];
+for (const s of ['Left','Right']) LEN.push([s+'Hip',s+'Knee',.43],[s+'Knee',s+'Ankle',.43],[s+'Ankle',s+'Heel',.09],[s+'Heel',s+'Toe',.23],
+  [s+'Shoulder',s+'Elbow',.29],[s+'Elbow',s+'Wrist',.26],[s+'Wrist',s+'Hand',.08],[s+'Hand',s+'Fingers',.08],[s+'Hip','Core',.27],[s+'Shoulder','Neck',.18]);
+LEN.push(['LeftHip','RightHip',.23],['LeftShoulder','RightShoulder',.33],['Core','Neck',.39],['Neck','Head',.17]);
+const DRAW = LEN.filter(b => !(b[0] === 'LeftShoulder' && b[1] === 'RightShoulder')).concat([['LeftAnkle','LeftToe'],['RightAnkle','RightToe']]);
+const WHO = ['Red', 'Purple'], COL = [0xdc2626, 0x6d28d9];
+
+// ---------- scene
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(devicePixelRatio); view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d12);
+const cam = new THREE.PerspectiveCamera(40, 1, .05, 100); cam.position.set(3.2, 1.9, 3.6);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.target.set(0, .8, 0);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1)); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(3, 6, 4); scene.add(sun);
+const mat = new THREE.Mesh(new THREE.BoxGeometry(6, .04, 6), new THREE.MeshStandardMaterial({ color: 0xd4d4d8 })); mat.position.y = -.02; scene.add(mat);
+scene.add(new THREE.GridHelper(6, 12, 0x888888, 0xaaaaaa)).position.y = .002;
+function resize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function makeDummy(color) {
+  const g = new THREE.Group(); scene.add(g);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .6 });
+  const balls = JOINTS.map(n => { const r = n === 'Head' ? .11 : n === 'Core' ? .11 : n.includes('Hip') ? .08 : .045;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); g.add(b); return b; });
+  const sticks = DRAW.map(() => { const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, 1, 12), m); g.add(c); return c; });
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); g.add(eye);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(.05, .3, .02), new THREE.MeshBasicMaterial({ color: 0x22c55e })); g.add(stripe);
+  return { balls, sticks, eye, stripe };
+}
+const dummies = [makeDummy(COL[0]), makeDummy(COL[1])];
+const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
+function pose(d, P) {
+  const V = P.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+  d.balls.forEach((b, i) => b.position.copy(V[i]));
+  DRAW.forEach(([a, b], k) => { const A = V[J[a]], B = V[J[b]], s = d.sticks[k];
+    s.position.copy(A).add(B).multiplyScalar(.5); tmp.subVectors(B, A); s.scale.set(1, Math.max(tmp.length(), .001), 1);
+    s.quaternion.setFromUnitVectors(up, tmp.normalize()); });
+  // front of chest = across shoulders x up the spine
+  const across = new THREE.Vector3().subVectors(V[J.LeftShoulder], V[J.RightShoulder]);
+  const spine = new THREE.Vector3().subVectors(V[J.Neck], V[J.Core]);
+  const front = new THREE.Vector3().crossVectors(across, spine).normalize();
+  d.stripe.position.copy(V[J.Core]).lerp(V[J.Neck], .5).addScaledVector(front, .13);
+  d.stripe.quaternion.setFromUnitVectors(up, spine.clone().normalize());
+  d.eye.position.copy(V[J.Head]).addScaledVector(front, .1);
+}
+
+// ---------- the move
+let mv = null, t = 0, playing = true, last = performance.now();
+const dist = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+function check(d) {
+  const out = [];
+  if (!d || !Array.isArray(d.frames) || !d.frames.length) return [{ msg: 'No "frames" found.' }];
+  if (!Array.isArray(d.times) || d.times.length !== d.frames.length) out.push({ msg: `There are ${d.frames.length} poses but ${(d.times || []).length} times. Need one time per pose.` });
+  d.frames.forEach((f, i) => {
+    if (!Array.isArray(f) || f.length !== 2) { out.push({ i, msg: `Pose ${i+1}: needs exactly 2 wrestlers.` }); return; }
+    f.forEach((P, p) => {
+      if (!Array.isArray(P) || P.length !== 23) { out.push({ i, msg: `Pose ${i+1}: ${WHO[p]} has ${P?.length} points, needs 23.` }); return; }
+      for (const [a, b, L] of LEN) { const l = dist(P[J[a]], P[J[b]]); if (Math.abs(l - L) / L > 0.15)
+        out.push({ i, msg: `Pose ${i+1}: ${WHO[p]} ${a}→${b} is ${l.toFixed(2)}m, should be ${L}m (body part stretched or shrunk).` }); }
+      const low = Math.min(...P.map(q => q[1])); if (low < -0.03) out.push({ i, msg: `Pose ${i+1}: ${WHO[p]} goes ${(-low*100).toFixed(0)}cm under the mat.` });
+      if (low > 0.6) out.push({ i, msg: `Pose ${i+1}: ${WHO[p]} is floating — lowest point is ${low.toFixed(2)}m above the mat (fine only if being lifted).` });
+      for (const s of ['Left','Right']) {   // knee should bend forward, not backward
+        const hip = P[J[s+'Hip']], kn = P[J[s+'Knee']], an = P[J[s+'Ankle']];
+        const u = [kn[0]-hip[0], kn[1]-hip[1], kn[2]-hip[2]], v = [an[0]-kn[0], an[1]-kn[1], an[2]-kn[2]];
+        const n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+        const ax = [P[J.LeftHip][0]-P[J.RightHip][0], P[J.LeftHip][1]-P[J.RightHip][1], P[J.LeftHip][2]-P[J.RightHip][2]];
+        const nl = Math.hypot(...n), al = Math.hypot(...ax) || 1;
+        if (nl > 0.02 && (n[0]*ax[0] + n[1]*ax[1] + n[2]*ax[2]) / (nl * al) < -0.3) out.push({ i, msg: `Pose ${i+1}: ${WHO[p]} ${s.toLowerCase()} knee bends BACKWARD.` });
+      }
+      if (i > 0 && Array.isArray(d.frames[i-1]?.[p])) {
+        let worst = 0, wj = 0; P.forEach((q, j) => { const m = dist(q, d.frames[i-1][p][j]); if (m > worst) { worst = m; wj = j; } });
+        const dt = (d.times?.[i] ?? i) - (d.times?.[i-1] ?? i-1);
+        if (worst > 0.5 && worst / Math.max(dt, .01) > 4) out.push({ i, msg: `Pose ${i}→${i+1}: ${WHO[p]} ${JOINTS[wj]} jumps ${worst.toFixed(2)}m (snaps instead of moving smoothly).` });
+      }
+    });
+    if (f.length === 2 && f[0]?.length === 23 && f[1]?.length === 23 && dist(f[0][J.Core], f[1][J.Core]) < 0.18)
+      out.push({ i, msg: `Pose ${i+1}: the two bellies are inside each other.` });
+    if (i && d.times && !(d.times[i] > d.times[i-1])) out.push({ i, msg: `Pose ${i+1}: time does not go up.` });
+  });
+  return out;
+}
+function load(d) {
+  const probs = check(d), box = document.getElementById('probs'); box.innerHTML = '';
+  if (!probs.length) box.innerHTML = '<div class="ok">No problems found. Still watch it play to be sure it matches the clip.</div>';
+  probs.slice(0, 200).forEach(p => { const el = document.createElement('div'); el.textContent = p.msg;
+    if (p.i != null) el.onclick = () => { playing = false; t = d.times[p.i] - d.times[0]; document.getElementById('play').textContent = 'Play'; }; box.appendChild(el); });
+  if (probs.length > 200) box.insertAdjacentHTML('beforeend', `<div>…and ${probs.length - 200} more.</div>`);
+  const ok = Array.isArray(d?.frames) && d.frames.length && d.frames.every(f => f?.length === 2 && f.every(P => P?.length === 23));
+  if (!ok) { mv = null; return; }
+  const t0 = d.times?.[0] ?? 0;
+  mv = { frames: d.frames, times: (d.times && d.times.length === d.frames.length) ? d.times.map(x => x - t0) : d.frames.map((_, i) => i * 0.1) };
+  mv.dur = mv.times[mv.times.length - 1] || 0.0001; t = 0; playing = true; document.getElementById('play').textContent = 'Pause';
+}
+function frameAt(time) {
+  const T = mv.times; let k = 0; while (k < T.length - 2 && time >= T[k+1]) k++;
+  if (T.length === 1) return [mv.frames[0], 0];
+  const u = Math.min(1, Math.max(0, (time - T[k]) / ((T[k+1] - T[k]) || 1)));
+  return [mv.frames[k].map((P, p) => P.map((q, j) => q.map((v, c) => v + (mv.frames[k+1][p][j][c] - v) * u))), k, u];
+}
+
+document.getElementById('go').onclick = () => {
+  try { load(JSON.parse(document.getElementById('txt').value)); }
+  catch (e) { document.getElementById('probs').innerHTML = `<div>That is not valid JSON: ${e.message}</div>`; mv = null; }
+};
+document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; };
+const step = s => { if (!mv) return; playing = false; document.getElementById('play').textContent = 'Play';
+  let k = mv.times.findIndex(x => x > t + 1e-4); if (k < 0) k = mv.times.length;
+  let cur = mv.times.findIndex(x => Math.abs(x - t) < 1e-4); const idx = cur >= 0 ? cur + s : (s > 0 ? k : k - 1);
+  t = mv.times[Math.max(0, Math.min(mv.times.length - 1, idx))]; };
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+const slider = document.getElementById('slider');
+slider.oninput = () => { if (!mv) return; playing = false; document.getElementById('play').textContent = 'Play'; t = slider.value / 1000 * mv.dur; };
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = (now - last) / 1000; last = now;
+  if (mv) {
+    if (playing) { t += dt; if (t > mv.dur + 0.6) t = 0; }
+    const [F, k, u] = frameAt(Math.min(t, mv.dur));
+    pose(dummies[0], F[0]); pose(dummies[1], F[1]);
+    slider.value = Math.round(Math.min(t, mv.dur) / mv.dur * 1000);
+    const at = mv.times.findIndex(x => Math.abs(x - Math.min(t, mv.dur)) < 1e-3);
+    document.getElementById('info').textContent = `${Math.min(t, mv.dur).toFixed(2)}s · ` + (at >= 0 ? `pose ${at+1} of ${mv.frames.length}` : `between pose ${k+1} and ${k+2}`);
+  }
+  dummies.forEach(d => { const vis = !!mv; d.balls.concat(d.sticks, [d.eye, d.stripe]).forEach(o => o.visible = vis); });
+  ctl.update(); renderer.render(scene, cam);
+}
+requestAnimationFrame(loop);
+if (MOVE) { document.getElementById('txt').value = JSON.stringify(MOVE); load(MOVE); }
+</script>
+</body>
+</html>
