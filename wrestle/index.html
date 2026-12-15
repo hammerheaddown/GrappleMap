@@ -37,6 +37,7 @@
   #ticks i { position:absolute; top:0; width:14px; height:16px; margin-left:-7px; cursor:ew-resize; }
   #ticks i::after { content:''; position:absolute; left:5px; top:0; width:4px; height:16px; border-radius:2px; background:#facc15; }
   #ticks i:first-child { cursor:default; }
+  #ticks i.unsure::after { background:#f97316; height:16px; width:6px; left:4px; }
   #tip { position:fixed; z-index:40; pointer-events:none; background:#111827; color:#fff; font-weight:700; font-size:14px; padding:4px 9px; border-radius:8px; border:1px solid #4b5563; }
   #clipBox video { width:100%; border-radius:10px; background:#000; cursor:zoom-in; }
   #clipBox.bigclip { position:fixed; top:16px; right:16px; width:900px !important; z-index:30; }
@@ -58,6 +59,7 @@
   <button class="tab" data-tab="fix">2. Fix a move</button>
   <button class="tab" data-tab="load">3. Load a move</button>
   <button class="tab" data-tab="video">4. Make a video</button>
+  <button class="tab" data-tab="read">5. Move from video</button>
 </div>
 
 <!-- ============ TAB 1: FIND ============ -->
@@ -186,6 +188,48 @@
     <button class="btn big" data-go="video">Make a video</button>
   </div>
 </div>
+
+<!-- ============ TAB 5: MOVE FROM VIDEO ============ -->
+<div id="pRead" class="hidden2 glass fixed top-24 left-4 w-[480px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 120px)">
+  <div class="text-xl font-extrabold">Make a move from video</div>
+  <div class="text-[14px] text-zinc-300">The studio watches your clip and reads both wrestlers' joints. Then you fix what it got wrong in "Fix a move".</div>
+  <div class="lbl">1. Your clip</div>
+  <button id="btnReadClip" class="btn green big">📂 Choose your clip</button>
+  <video id="readVid" class="hidden2 w-full rounded-xl bg-black" controls muted playsinline></video>
+  <div id="readPart" class="hidden2 flex flex-col gap-2">
+    <div class="lbl">2. Pick the part</div>
+    <div class="text-[13px] text-zinc-400">Play or drag the clip above to a spot, then press a button.</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnSetStart" class="btn">Start here</button>
+      <button id="btnSetEnd" class="btn">End here</button>
+    </div>
+    <div id="readRange" class="text-[16px] font-bold text-white"></div>
+    <div class="lbl mt-1">3. How many poses</div>
+    <select id="readRate" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]">
+      <option value="10">10 per second (most detail)</option>
+      <option value="8" selected>8 per second</option>
+      <option value="6">6 per second</option>
+      <option value="4">4 per second (fastest)</option>
+    </select>
+    <div class="lbl mt-1">4. Who is red?</div>
+    <select id="readRed" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]">
+      <option value="left">The person on the LEFT at the start</option>
+      <option value="right">The person on the RIGHT at the start</option>
+    </select>
+    <button id="btnReadGo" class="btn red big mt-2">🔍 Read the moves</button>
+  </div>
+  <div id="readBusy" class="hidden2 flex flex-col gap-4 rounded-xl bg-zinc-900 border border-zinc-700 p-4">
+    <div id="readProg" class="text-[22px] font-extrabold text-white leading-snug"></div>
+    <div class="w-full h-3 rounded-full bg-zinc-700"><div id="readBar" class="h-3 rounded-full bg-purple-500" style="width:0%"></div></div>
+    <button id="btnReadStop" class="btn self-start">Stop</button>
+  </div>
+  <div id="readMsg" class="text-[16px] leading-relaxed"></div>
+  <div id="readNext" class="hidden2 grid grid-cols-2 gap-2">
+    <button class="btn big" data-go="fix">Fix it</button>
+    <button class="btn big" data-go="video">Make a video</button>
+  </div>
+</div>
+<input id="readIn" type="file" accept="video/*" class="hidden" />
 
 <!-- ============ TAB 4: VIDEO ============ -->
 <div id="pVideo" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3">
@@ -470,7 +514,7 @@ function applyTime() {
   $('poseInfo').textContent = cur.frames.length > 1 ? (at >= 0 ? `On pose ${at+1} of ${cur.frames.length}` : `Between pose ${k+1} and ${k+2}`) : 'Still position';
   syncClip();
 }
-function drawTicks() { $('ticks').innerHTML = cur.dur > 0 ? cur.times.map((t, i) => `<i data-i="${i}" style="left:${(t / cur.dur) * 100}%"></i>`).join('') : ''; }
+function drawTicks() { $('ticks').innerHTML = cur.dur > 0 ? cur.times.map((t, i) => `<i data-i="${i}" class="${cur.unsure && cur.unsure[i] ? 'unsure' : ''}" style="left:${(t / cur.dur) * 100}%"></i>`).join('') : ''; }
 
 // ================================================================ tab 1: find
 const nameOf = n => DATA.nodes[n].n || 'an unnamed position';
@@ -660,7 +704,7 @@ function moveDrag(e) {
   placeJoint(drag.p, drag.fi, drag.j, [hit.x, hit.y, hit.z], drag.rest);
   drag.moved = true; applyTime();
 }
-function endDrag() { if (!drag) return; if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; changed(); }
+function endDrag() { if (!drag) return; if (drag.moved && cur.unsure && cur.unsure[drag.fi]) { cur.unsure[drag.fi] = false; drawTicks(); } if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; changed(); }
 renderer.domElement.addEventListener('pointerdown', e => { if (startDrag(e)) { e.stopImmediatePropagation(); renderer.domElement.setPointerCapture(e.pointerId); } }, true);
 renderer.domElement.addEventListener('pointermove', moveDrag);
 renderer.domElement.addEventListener('pointerup', endDrag);
@@ -787,16 +831,16 @@ document.querySelectorAll('.nudge').forEach(b => b.onclick = () => {
 });
 
 // ---------------- poses
-const snapshot = () => ({ frames: cur.frames.map(clonePose), times: cur.times.slice() });
+const snapshot = () => ({ frames: cur.frames.map(clonePose), times: cur.times.slice(), unsure: cur.unsure ? cur.unsure.slice() : null });
 function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 200) undoStack.shift(); redoStack = []; updUndo(); }
-function restore(s) { cur.frames = s.frames; cur.times = s.times; recalcDur(); time = Math.min(time, cur.dur); applyTime(); updUndo(); changed(); }
+function restore(s) { cur.frames = s.frames; cur.times = s.times; if (s.unsure !== undefined) cur.unsure = s.unsure; recalcDur(); time = Math.min(time, cur.dur); applyTime(); updUndo(); changed(); }
 function updUndo() { $('btnUndo').disabled = !undoStack.length; $('btnRedo').disabled = !redoStack.length; }
 function poseHere() {
   let i = poseIndexAt(time);
   if (i >= 0) { time = cur.times[i]; return i; }
   const p = clonePose(poseAt(time));
   let k = 0; while (k < cur.times.length && cur.times[k] < time) k++;
-  cur.frames.splice(k, 0, p); cur.times.splice(k, 0, time); recalcDur();
+  cur.frames.splice(k, 0, p); cur.times.splice(k, 0, time); if (cur.unsure) cur.unsure.splice(k, 0, false); recalcDur();
   return k;
 }
 $('btnUndo').onclick = () => { const s = undoStack.pop(); if (!s) return; redoStack.push(snapshot()); restore(s); };
@@ -822,7 +866,7 @@ $('btnDelPose').onclick = () => {
   const i = poseIndexAt(time);
   if (i < 0) { $('fixMsg').textContent = 'Move the timeline onto a yellow mark first, then press Remove this pose.'; return; }
   if (cur.frames.length <= 2) { $('fixMsg').textContent = 'A move needs at least 2 poses, so this one stays.'; return; }
-  pushUndo(); cur.frames.splice(i, 1); cur.times.splice(i, 1);
+  pushUndo(); cur.frames.splice(i, 1); cur.times.splice(i, 1); if (cur.unsure) cur.unsure.splice(i, 1);
   if (i === 0) { const d = cur.times[0]; cur.times = cur.times.map(t => t - d); }
   recalcDur(); time = Math.min(time, cur.dur); applyTime(); changed();
 };
@@ -862,8 +906,9 @@ vid.onclick = () => $('clipBox').classList.toggle('bigclip');
 $('optStretch').addEventListener('change', () => syncClip(true));
 function syncClip(force) {
   if (!vid.src || !isFinite(vid.duration) || !cur) return;
-  const ratio = $('optStretch').checked && cur.dur > 0 ? vid.duration / cur.dur : 1;
-  const want = Math.min(vid.duration - 0.01, Math.max(0, Math.min(time, cur.dur) * ratio));
+  const r0 = cur.clipRange ? cur.clipRange.start : 0, r1 = cur.clipRange ? cur.clipRange.end : vid.duration;
+  const ratio = $('optStretch').checked && cur.dur > 0 ? (r1 - r0) / cur.dur : 1;
+  const want = Math.min(vid.duration - 0.01, Math.max(0, r0 + Math.min(time, cur.dur) * ratio));
   if (playing && !recording) {
     vid.playbackRate = Math.max(0.0625, Math.min(16, speed * ratio));
     if (vid.paused && time < cur.dur) vid.play().catch(() => {});
@@ -877,7 +922,7 @@ function syncClip(force) {
 // ---------------- save / load
 async function saveMove() {
   const name = ($('saveName').value || cur.name || 'my move').trim();
-  const data = { app: 'Wrestling Studio', version: 1, name,
+  const data = { app: 'Wrestling Studio', version: 1, name, unsure: cur.unsure || undefined, clipRange: cur.clipRange || undefined,
     times: cur.times.map(t => +t.toFixed(4)), frames: cur.frames.map(f => f.map(pl => pl.map(p => p.map(v => +v.toFixed(4))))) };
   const text = JSON.stringify(data), file = (name.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'my move') + '.json';
   try {
@@ -918,7 +963,8 @@ $('fileIn').addEventListener('change', async e => {
   const problem = checkMove(d);
   if (problem) { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open "${f.name}".</b><br>${problem}</span>`; return; }
   const times = d.times.map(t => t - d.times[0]);
-  setMove({ name: d.name || f.name.replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times });
+  setMove({ name: d.name || f.name.replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times,
+    unsure: Array.isArray(d.unsure) && d.unsure.length === d.frames.length ? d.unsure : null, clipRange: d.clipRange || null });
   $('loadMsg').innerHTML = `<span class="text-green-300"><b>Loaded: ${cur.name}</b></span><br><span class="text-zinc-300">${cur.frames.length} poses, ${cur.dur.toFixed(2)} seconds long.</span>`;
   $('loadNext').classList.remove('hidden2');
   setPlaying(true);
@@ -952,6 +998,212 @@ function ask(title, text, yes, no, onYes, onNo) {
   $('askYes').onclick = () => { $('askBox').classList.add('hidden2'); onYes && onYes(); };
   $('askNo').onclick = () => { $('askBox').classList.add('hidden2'); onNo && onNo(); };
 }
+
+
+// ================================================================ tab 5: make a move from video (Google MediaPipe, runs on this computer)
+const MP = Object.assign({
+  bundle: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
+  wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+  model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
+}, window.WS_MP || {});
+let landmarker = null, readStop = false, readRange = { start: 0, end: 0 }, readURL = null;
+const rv = $('readVid');
+$('btnReadClip').onclick = () => $('readIn').click();
+$('readIn').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (readURL) URL.revokeObjectURL(readURL);
+  readURL = URL.createObjectURL(f); rv.src = readURL; rv.dataset.name = f.name.replace(/\.[^.]+$/, '');
+  rv.classList.remove('hidden2'); $('readMsg').textContent = ''; $('readNext').classList.add('hidden2');
+  rv.onloadedmetadata = () => { readRange = { start: 0, end: rv.duration }; showRange(); $('readPart').classList.remove('hidden2'); };
+  rv.onerror = () => { $('readMsg').innerHTML = '<span class="text-red-300"><b>This video will not play in the browser.</b><br>Try an .mp4 or .webm file.</span>'; };
+});
+function showRange() {
+  const len = readRange.end - readRange.start;
+  $('readRange').textContent = `From ${readRange.start.toFixed(2)}s to ${readRange.end.toFixed(2)}s (${len.toFixed(2)} seconds)`;
+}
+$('btnSetStart').onclick = () => { readRange.start = Math.min(rv.currentTime, readRange.end - 0.2); showRange(); };
+$('btnSetEnd').onclick = () => { readRange.end = Math.max(rv.currentTime, readRange.start + 0.2); showRange(); };
+$('btnReadStop').onclick = () => { readStop = true; };
+
+let landmarker2 = null;
+async function getLandmarker() {
+  if (landmarker) return landmarker;
+  const vision = await import(MP.bundle);
+  const files = await vision.FilesetResolver.forVisionTasks(MP.wasm);
+  const opts = (d, mode, n) => ({ baseOptions: { modelAssetPath: MP.model, delegate: d }, runningMode: mode, numPoses: n,
+    outputSegmentationMasks: mode === 'VIDEO', minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });
+  const make = async (mode, n) => { try { return await vision.PoseLandmarker.createFromOptions(files, opts('GPU', mode, n)); }
+                                    catch { return await vision.PoseLandmarker.createFromOptions(files, opts('CPU', mode, n)); } };
+  landmarker = await make('VIDEO', 2);
+  landmarker2 = await make('IMAGE', 1);   // second look, with the first person painted out
+  return landmarker;
+}
+// when only one wrestler is found: paint that person out of the picture and look again for the other one
+const readCan = document.createElement('canvas'), readCtx = readCan.getContext('2d', { willReadFrequently: true });
+function secondLook(r) {
+  const m = r.segmentationMasks && r.segmentationMasks[0]; if (!m || !landmarker2) return null;
+  const W = m.width, H = m.height; readCan.width = W; readCan.height = H;
+  readCtx.drawImage(rv, 0, 0, W, H);
+  const img = readCtx.getImageData(0, 0, W, H), px = img.data, mk = m.getAsFloat32Array();
+  // grow the painted area a little so edges of the first person do not get found again
+  const grow = new Uint8Array(W * H), R = Math.max(2, Math.round(W / 120));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mk[y * W + x] > 0.35)
+    for (let dy = -R; dy <= R; dy += R) for (let dx = -R; dx <= R; dx += R) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W) grow[yy * W + xx] = 1; }
+  for (let i = 0; i < W * H; i++) if (grow[i]) { px[i*4] = px[i*4+1] = px[i*4+2] = 110; }
+  readCtx.putImageData(img, 0, 0);
+  let r2; try { r2 = landmarker2.detect(readCan); } catch { return null; }
+  if (!r2.landmarks || !r2.landmarks.length) return null;
+  const a = r.landmarks[0], b = r2.landmarks[0];
+  const hip = q => [(q[23].x + q[24].x) / 2, (q[23].y + q[24].y) / 2];
+  const ha = hip(a), hb = hip(b);
+  if (Math.hypot(ha[0] - hb[0], ha[1] - hb[1]) < 0.03) return null;   // same person found again
+  return { img: b, world: r2.worldLandmarks[0] };
+}
+const seekTo = t => new Promise(res => { const done = () => { rv.removeEventListener('seeked', done); res(); }; rv.addEventListener('seeked', done); rv.currentTime = t; });
+
+// MediaPipe's 33 points -> our 23 joints, with fixed body part lengths
+const LEN = { hip: 0.115, core: 0.244, neckUp: 0.06, coreNeck: 0.385, sh: 0.165, head: 0.166, upper: 0.29, fore: 0.26, hand: 0.08,
+              thigh: 0.43, shin: 0.43, heel: 0.09, toe: 0.2 };
+const vsub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], vadd = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const vmul = (a, k) => [a[0]*k, a[1]*k, a[2]*k], vmid = (a, b) => [(a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2];
+const vnorm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+const toward = (from, a, b, len) => vadd(from, vmul(vnorm(vsub(b, a)), len));
+function buildBody(w, hipPos) {   // w: 33 points in meters (y up), hipPos: where the hips go in the ring
+  const shift = vsub(hipPos, vmid(w[23], w[24])); const P = w.map(p => vadd(p, shift));
+  const hipMid = vmid(P[23], P[24]), shMid = vmid(P[11], P[12]);
+  const upv = vnorm(vsub(shMid, hipMid));
+  const out = new Array(23);
+  const hipDir = vnorm(vsub(P[23], P[24]));
+  out[J.LeftHip] = vadd(hipMid, vmul(hipDir, LEN.hip)); out[J.RightHip] = vadd(hipMid, vmul(hipDir, -LEN.hip));
+  out[J.Core] = vadd(hipMid, vmul(upv, LEN.core));
+  const neckRaw = vadd(shMid, vmul(upv, LEN.neckUp));
+  out[J.Neck] = toward(out[J.Core], out[J.Core], neckRaw, LEN.coreNeck);
+  const shDir = vnorm(vsub(P[11], P[12]));
+  const shBase = vadd(out[J.Neck], vmul(upv, -LEN.neckUp));
+  out[J.LeftShoulder] = vadd(shBase, vmul(shDir, LEN.sh)); out[J.RightShoulder] = vadd(shBase, vmul(shDir, -LEN.sh));
+  out[J.Head] = toward(out[J.Neck], neckRaw, vmid(P[7], P[8]), LEN.head);
+  for (const [s, sh, el, wr, pk, ix, hp, kn, an, he, ft] of [['Left', 11, 13, 15, 17, 19, 23, 25, 27, 29, 31], ['Right', 12, 14, 16, 18, 20, 24, 26, 28, 30, 32]]) {
+    out[J[s+'Elbow']] = toward(out[J[s+'Shoulder']], P[sh], P[el], LEN.upper);
+    out[J[s+'Wrist']] = toward(out[J[s+'Elbow']], P[el], P[wr], LEN.fore);
+    const fing = vmid(P[pk], P[ix]);
+    out[J[s+'Hand']] = toward(out[J[s+'Wrist']], P[wr], fing, LEN.hand);
+    out[J[s+'Fingers']] = toward(out[J[s+'Hand']], P[wr], fing, LEN.hand);
+    out[J[s+'Knee']] = toward(out[J[s+'Hip']], P[hp], P[kn], LEN.thigh);
+    out[J[s+'Ankle']] = toward(out[J[s+'Knee']], P[kn], P[an], LEN.shin);
+    out[J[s+'Heel']] = toward(out[J[s+'Ankle']], P[an], P[he], LEN.heel);
+    out[J[s+'Toe']] = toward(out[J[s+'Ankle']], P[an], P[ft], LEN.toe);
+  }
+  return out;
+}
+
+$('btnReadGo').onclick = async () => {
+  if (!rv.src) return;
+  const rate = +$('readRate').value, step = 1 / rate;
+  const tList = []; for (let t = readRange.start; t <= readRange.end + 1e-6; t += step) tList.push(+t.toFixed(4));
+  if (tList.length < 2) { $('readMsg').innerHTML = '<span class="text-red-300">The part you picked is too short. Pick at least half a second.</span>'; return; }
+  readStop = false; $('readBusy').classList.remove('hidden2'); $('readPart').classList.add('hidden2'); $('readNext').classList.add('hidden2'); $('readMsg').textContent = '';
+  const t0 = performance.now(); const timer = () => ((performance.now() - t0) / 1000).toFixed(0) + 's';
+  $('readProg').textContent = 'Getting the body reader ready… (first time takes a little longer)';
+  let lm;
+  try { lm = await getLandmarker(); }
+  catch (err) { $('readBusy').classList.add('hidden2'); $('readPart').classList.remove('hidden2');
+    $('readMsg').innerHTML = `<span class="text-red-300"><b>Could not start the body reader.</b><br>It needs the internet the first time. (${err.message || err})</span>`; return; }
+  rv.pause();
+  const raw = [];   // per frame: list of { img:[33], world:[33], vis }
+  for (let i = 0; i < tList.length; i++) {
+    if (readStop) break;
+    $('readProg').textContent = `Reading pose ${i + 1} of ${tList.length}…  ${timer()}`;
+    $('readBar').style.width = ((i + 1) / tList.length * 100) + '%';
+    await seekTo(tList[i]);
+    let r; try { r = lm.detectForVideo(rv, Math.round(tList[i] * 1000) + 1 + i); } catch (err) { r = { landmarks: [], worldLandmarks: [] }; }
+    const found = (r.landmarks || []).map((im, k) => ({ img: im, world: r.worldLandmarks[k] }));
+    if (found.length === 1) { const o = secondLook(r); if (o) found.push(o); }
+    if (r.segmentationMasks) r.segmentationMasks.forEach(m => m.close && m.close());
+    for (const d of found) d.vis = [11,12,13,14,15,16,23,24,25,26,27,28].reduce((a, q) => a + (d.img[q].visibility ?? 1), 0) / 12;
+    raw.push(found);
+  }
+  $('readBusy').classList.add('hidden2'); $('readPart').classList.remove('hidden2');
+  if (readStop || raw.length < 2) { $('readMsg').innerHTML = '<span class="text-orange-300">Stopped. Nothing was changed.</span>'; return; }
+  window.__readRaw = raw.map(f => f.length);
+  const aspect = rv.videoWidth / rv.videoHeight;
+  // who is who: start from the first frame that has two people, then follow each by where their hips are
+  const hipImg = d => [(d.img[23].x + d.img[24].x) / 2 * aspect, (d.img[23].y + d.img[24].y) / 2];
+  const first = raw.findIndex(f => f.length >= 2);
+  if (first < 0) { $('readMsg').innerHTML = '<span class="text-red-300"><b>It could not find two people in this part of the clip.</b><br>Try a part where both wrestlers are clearly in view.</span>'; return; }
+  let last = raw[first].slice(0, 2).sort((a, b) => hipImg(a)[0] - hipImg(b)[0]).map(hipImg);
+  if ($('readRed').value === 'right') last.reverse();
+  const tracks = [[], []];   // tracks[p][frame] = detection or null
+  for (let i = 0; i < raw.length; i++) {
+    const f = raw[i].slice(0, 2); let a = [null, null];
+    if (f.length === 2) {
+      const d = (x, y) => Math.hypot(x[0]-y[0], x[1]-y[1]);
+      const keep = d(hipImg(f[0]), last[0]) + d(hipImg(f[1]), last[1]), swap = d(hipImg(f[0]), last[1]) + d(hipImg(f[1]), last[0]);
+      a = keep <= swap ? [f[0], f[1]] : [f[1], f[0]];
+    } else if (f.length === 1) {
+      const h = hipImg(f[0]);
+      a = Math.hypot(h[0]-last[0][0], h[1]-last[0][1]) <= Math.hypot(h[0]-last[1][0], h[1]-last[1][1]) ? [f[0], null] : [null, f[0]];
+    }
+    for (let p = 0; p < 2; p++) { tracks[p].push(a[p]); if (a[p]) last[p] = hipImg(a[p]); }
+  }
+  // size and floor: meters per screen-height unit, and where the mat is on screen
+  const scales = [], feet = [];
+  for (const tr of tracks) for (const d of tr) if (d) {
+    const wy = q => -d.world[q].y, iy = q => d.img[q].y;
+    const wSpan = Math.max(...[0, 27, 28].map(wy)) - Math.min(...[0, 27, 28].map(wy));
+    const iSpan = Math.max(...[0, 27, 28].map(iy)) - Math.min(...[0, 27, 28].map(iy));
+    if (iSpan > 0.05 && wSpan > 0.3) scales.push(wSpan / iSpan);
+    feet.push(Math.max(d.img[29].y, d.img[30].y, d.img[31].y, d.img[32].y));
+  }
+  const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+  const mpu = med(scales) || 2.0;
+  const floorY = feet.length ? feet.slice().sort((x, y) => x - y)[Math.floor(feet.length * 0.9)] : 0.95;
+  let cx = 0, cn = 0; for (const tr of tracks) for (const d of tr) if (d) { cx += hipImg(d)[0]; cn++; } cx /= cn;
+  // raw 3D points per person per frame (meters, y up), placed in the ring
+  const pts = tracks.map(tr => tr.map(d => {
+    if (!d) return null;
+    const w = d.world.map(q => [q.x, -q.y, -q.z]);
+    const h = hipImg(d);
+    const hipH = Math.max(0.15, (floorY - h[1]) * mpu);
+    return { w, hip: [(h[0] - cx) * mpu, hipH, 0], vis: d.vis };
+  }));
+  // fill frames where someone was not found, by blending the nearest good frames
+  const unsure = raw.map(() => false);
+  for (let p = 0; p < 2; p++) {
+    const tr = pts[p];
+    for (let i = 0; i < tr.length; i++) {
+      if (tr[i] && tr[i].vis >= 0.5) continue;
+      unsure[i] = true;
+      if (tr[i]) continue;
+      let a = i - 1; while (a >= 0 && !tracks[p][a]) a--;
+      let b = i + 1; while (b < tr.length && !tracks[p][b]) b++;
+      const A = a >= 0 ? pts[p][a] : null, B = b < tr.length ? pts[p][b] : null;
+      if (!A && !B) continue;
+      if (!A || !B) { tr[i] = JSON.parse(JSON.stringify(A || B)); continue; }
+      const u = (i - a) / (b - a), mix = (x, y) => x.map((v, k) => v + (y[k] - v) * u);
+      tr[i] = { w: A.w.map((q, k) => mix(q, B.w[k])), hip: mix(A.hip, B.hip), vis: 0 };
+    }
+  }
+  if (pts.some(tr => tr.some(x => !x))) { $('readMsg').innerHTML = '<span class="text-red-300"><b>One of the wrestlers was never found.</b><br>Try a part where both are clearly in view.</span>'; return; }
+  // light smoothing over time to take out jitter
+  const sm = (arr, get, set) => { const v = arr.map(get); for (let i = 1; i < arr.length - 1; i++) set(arr[i], v[i].map((q, k) => Array.isArray(q) ? q.map((c, m) => (v[i-1][k][m] + 2*c + v[i+1][k][m]) / 4) : (v[i-1][k] + 2*q + v[i+1][k]) / 4)); };
+  for (let p = 0; p < 2; p++) { sm(pts[p], x => x.w, (x, v) => x.w = v); sm(pts[p], x => x.hip, (x, v) => x.hip = v); }
+  const frames = raw.map((_, i) => [0, 1].map(p => buildBody(pts[p][i].w, pts[p][i].hip)));
+  // nothing below the mat
+  for (const f of frames) for (const pl of f) { let mn = Math.min(...pl.map(q => q[1])); if (mn < 0.03) for (const q of pl) q[1] += 0.03 - mn; }
+  const times = tList.slice(0, raw.length).map(t => +(t - tList[0]).toFixed(4));
+  const nUn = unsure.filter(Boolean).length;
+  setMove({ name: (rv.dataset.name || 'my clip') + ' (from video)', src: 'mine', idx: -1, m: null, frames, times, unsure,
+            clipRange: { start: tList[0], end: tList[raw.length - 1] } });
+  // put the same clip in the "My clip" box of Fix a move
+  vid.src = readURL; vid.classList.remove('hidden2'); $('clipStretchRow').classList.remove('hidden2');
+  $('clipHelp').textContent = 'Click the clip to make it bigger. It follows the timeline.';
+  vid.onloadedmetadata = () => { vid.pause(); syncClip(true); };
+  $('readMsg').innerHTML = `<span class="text-green-300"><b>Done! ${frames.length} poses in ${timer()}.</b></span><br>` +
+    (nUn ? `<span class="text-orange-300">${nUn} pose${nUn > 1 ? 's were' : ' was'} hard to read (orange marks under the timeline). Check those first in "Fix a move".</span>`
+         : '<span class="text-zinc-300">Every pose read clearly.</span>');
+  $('readNext').classList.remove('hidden2');
+  setPlaying(true);
+};
 
 // ================================================================ tab 4: record a video
 let recording = false;
@@ -1028,8 +1280,8 @@ function setTab(t) {
   const cam = $('pCam');
   if (t === 'fix') { $('leftCol').appendChild(cam); cam.classList.remove('fixed', 'right-4', 'w-[380px]'); cam.style.bottom = ''; cam.classList.add('shrink-0'); $('bottom').classList.add('fixmode'); }
   else { document.body.appendChild(cam); cam.classList.add('fixed', 'right-4', 'w-[380px]'); cam.style.bottom = '170px'; $('bottom').classList.remove('fixmode'); }
-  $('pVideo').classList.toggle('hidden2', t !== 'video'); $('pLoad').classList.toggle('hidden2', t !== 'load');
-  $('pCam').classList.toggle('hidden2', t === 'video');
+  $('pVideo').classList.toggle('hidden2', t !== 'video'); $('pLoad').classList.toggle('hidden2', t !== 'load'); $('pRead').classList.toggle('hidden2', t !== 'read');
+  $('pCam').classList.toggle('hidden2', t === 'video' || t === 'read');
   selMark.visible = t === 'fix' && !!sel; hoverMark.visible = false; $('tip').classList.add('hidden2');
   if (t !== 'fix') { grabMode = false; updSelButtons(); }
   if (t === 'fix') setPlaying(false);
