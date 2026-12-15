@@ -32,13 +32,14 @@
   .chk input { width:18px; height:18px; }
   .scroll::-webkit-scrollbar { width:8px; } .scroll::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
   .hidden2 { display:none !important; }
+  #bottom.fixmode { left:452px !important; right:452px !important; max-width:none !important; margin:0 !important; }
   #ticks { position:relative; height:16px; margin:0 10px; }
   #ticks i { position:absolute; top:0; width:14px; height:16px; margin-left:-7px; cursor:ew-resize; }
   #ticks i::after { content:''; position:absolute; left:5px; top:0; width:4px; height:16px; border-radius:2px; background:#facc15; }
   #ticks i:first-child { cursor:default; }
   #tip { position:fixed; z-index:40; pointer-events:none; background:#111827; color:#fff; font-weight:700; font-size:14px; padding:4px 9px; border-radius:8px; border:1px solid #4b5563; }
   #clipBox video { width:100%; border-radius:10px; background:#000; cursor:zoom-in; }
-  #clipBox.bigclip { width:900px !important; z-index:30; }
+  #clipBox.bigclip { position:fixed; top:16px; right:16px; width:900px !important; z-index:30; }
   #clipBox.bigclip video { cursor:zoom-out; }
 </style>
 <script type="importmap">
@@ -85,7 +86,8 @@
 </div>
 
 <!-- ============ TAB 2: FIX ============ -->
-<div id="pFix" class="hidden2 glass fixed top-24 left-4 w-[430px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 250px)">
+<div id="leftCol" class="hidden2 fixed top-4 left-4 bottom-4 w-[420px] z-10 flex flex-col gap-3">
+<div id="pFix" class="glass rounded-2xl p-4 shadow-2xl flex flex-col gap-3 scroll overflow-y-auto min-h-0 flex-1">
   <div class="text-xl font-extrabold">Fix a move</div>
   <div class="text-[15px] text-zinc-300">Fixing: <b id="fixName" class="text-white">—</b></div>
   <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. Drag the belly to move the whole wrestler. Drag empty space to turn the camera.</div>
@@ -129,9 +131,11 @@
     <div id="saveMsg" class="text-[14px] text-zinc-300"></div>
   </div>
 </div>
+</div>
 
 <!-- reference clip (Fix tab) -->
-<div id="clipBox" class="hidden2 glass fixed top-24 w-[400px] rounded-2xl p-3 shadow-2xl z-10 flex flex-col gap-2" style="right:410px">
+<div id="rightCol" class="hidden2 fixed top-4 right-4 bottom-4 w-[420px] z-10 flex flex-col gap-3">
+<div id="clipBox" class="glass rounded-2xl p-3 shadow-2xl flex flex-col gap-2 shrink-0">
   <div class="flex items-center justify-between">
     <div class="lbl">My clip</div>
     <button id="btnClip" class="btn">🎬 Add my clip</button>
@@ -139,6 +143,36 @@
   <video id="clipVid" muted playsinline class="hidden2" title="Click to make bigger"></video>
   <div id="clipHelp" class="text-[14px] text-zinc-400">Add your real video clip. It follows the timeline so you can match each moment.</div>
   <label id="clipStretchRow" class="chk hidden2"><input id="optStretch" type="checkbox" checked> Stretch clip to the move's length</label>
+</div>
+  <div id="fixSide" class="glass rounded-2xl p-3 shadow-2xl flex flex-col gap-3 scroll overflow-y-auto min-h-0 flex-1">
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Go back</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnUndo" class="btn">↶ Undo</button>
+      <button id="btnRedo" class="btn">↷ Redo</button>
+    </div>
+    <button id="btnReset" class="btn dark-red">⟲ Undo ALL my changes</button>
+  </div>
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Poses</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnPrevPose" class="btn">◀ Last pose</button>
+      <button id="btnNextPose" class="btn">Next pose ▶</button>
+      <button id="btnCopyPose" class="btn">Copy pose</button>
+      <button id="btnPastePose" class="btn">Paste pose</button>
+    </div>
+    <label class="chk"><input id="optPasteOne" type="checkbox"> Paste only the picked wrestler</label>
+    <button id="btnDelPose" class="btn">Remove this pose</button>
+    <div class="text-[13px] text-zinc-400">Drag the yellow marks under the timeline to make a part faster or slower.</div>
+  </div>
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Whole move</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnFlip" class="btn">Flip sides</button>
+      <button id="btnSwapW" class="btn">Swap wrestlers</button>
+    </div>
+  </div>
+  </div>
 </div>
 
 <!-- ============ TAB 3: LOAD ============ -->
@@ -172,7 +206,7 @@
 </div>
 
 <!-- shared camera + view buttons -->
-<div id="pCam" class="glass fixed right-4 rounded-2xl p-3 shadow-2xl z-10 w-[380px] scroll overflow-y-auto" style="bottom:170px; max-height:calc(100vh - 290px)">
+<div id="pCam" class="glass fixed right-4 rounded-2xl p-3 shadow-2xl z-10 w-[380px]" style="bottom:170px">
   <div class="lbl mb-1">Camera</div>
   <div class="grid grid-cols-4 gap-1.5 mb-2">
     <button class="btn cam on" data-cam="broadcast">Hard</button>
@@ -183,36 +217,9 @@
   <div class="grid grid-cols-2 gap-1.5">
     <button id="btnSwapC" class="btn">Swap colors</button>
     <button id="btnXray" class="btn">X-Ray</button>
+    <button id="btnCenter" class="btn col-span-2">⌖ Center on the wrestlers</button>
   </div>
-  <div id="fixSide" class="hidden2 flex flex-col gap-3 mt-3">
-  <div class="sect flex flex-col gap-2">
-    <div class="lbl">Go back</div>
-    <div class="grid grid-cols-2 gap-2">
-      <button id="btnUndo" class="btn">↶ Undo</button>
-      <button id="btnRedo" class="btn">↷ Redo</button>
-    </div>
-    <button id="btnReset" class="btn dark-red">⟲ Undo ALL my changes</button>
-  </div>
-  <div class="sect flex flex-col gap-2">
-    <div class="lbl">Poses</div>
-    <div class="grid grid-cols-2 gap-2">
-      <button id="btnPrevPose" class="btn">◀ Last pose</button>
-      <button id="btnNextPose" class="btn">Next pose ▶</button>
-      <button id="btnCopyPose" class="btn">Copy pose</button>
-      <button id="btnPastePose" class="btn">Paste pose</button>
-    </div>
-    <label class="chk"><input id="optPasteOne" type="checkbox"> Paste only the picked wrestler</label>
-    <button id="btnDelPose" class="btn">Remove this pose</button>
-    <div class="text-[13px] text-zinc-400">Drag the yellow marks under the timeline to make a part faster or slower.</div>
-  </div>
-  <div class="sect flex flex-col gap-2">
-    <div class="lbl">Whole move</div>
-    <div class="grid grid-cols-2 gap-2">
-      <button id="btnFlip" class="btn">Flip sides</button>
-      <button id="btnSwapW" class="btn">Swap wrestlers</button>
-    </div>
-  </div>
-  </div>
+  <div class="text-[13px] text-zinc-400 mt-2">Left-drag = turn the view · Right-drag = slide the view · Mouse wheel = zoom</div>
 </div>
 
 <!-- BOTTOM: play controls -->
@@ -997,15 +1004,25 @@ document.querySelectorAll('.cam').forEach(b => b.onclick = () => {
   camMove = { p0: camera.position.clone(), p1: new THREE.Vector3(...p), t0: controls.target.clone(), t1: new THREE.Vector3(...t), a: 0 };
 });
 controls.addEventListener('start', () => camMove = null);
+$('btnCenter').onclick = () => {
+  const box = new THREE.Box3(); dummies.forEach(d => d.balls.forEach(b => box.expandByPoint(b.position)));
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const distc = Math.max(1.6, size / (2 * Math.tan(camera.fov * Math.PI / 360)) * 1.6);
+  camMove = { p0: camera.position.clone(), p1: c.clone().addScaledVector(dir, distc), t0: controls.target.clone(), t1: c, a: 0 };
+};
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 function setTab(t) {
   tab = t;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('pFind').classList.toggle('hidden2', t !== 'find'); $('pInfo').classList.toggle('hidden2', t !== 'find');
-  $('pFix').classList.toggle('hidden2', t !== 'fix'); $('clipBox').classList.toggle('hidden2', t !== 'fix');
+  $('leftCol').classList.toggle('hidden2', t !== 'fix'); $('rightCol').classList.toggle('hidden2', t !== 'fix');
+  const cam = $('pCam');
+  if (t === 'fix') { $('leftCol').appendChild(cam); cam.classList.remove('fixed', 'right-4', 'w-[380px]'); cam.style.bottom = ''; cam.classList.add('shrink-0'); $('bottom').classList.add('fixmode'); }
+  else { document.body.appendChild(cam); cam.classList.add('fixed', 'right-4', 'w-[380px]'); cam.style.bottom = '170px'; $('bottom').classList.remove('fixmode'); }
   $('pVideo').classList.toggle('hidden2', t !== 'video'); $('pLoad').classList.toggle('hidden2', t !== 'load');
-  $('pCam').classList.toggle('hidden2', t === 'video'); $('fixSide').classList.toggle('hidden2', t !== 'fix');
+  $('pCam').classList.toggle('hidden2', t === 'video');
   selMark.visible = t === 'fix' && !!sel; hoverMark.visible = false; $('tip').classList.add('hidden2');
   if (t !== 'fix') { grabMode = false; updSelButtons(); }
   if (t === 'fix') setPlaying(false);
