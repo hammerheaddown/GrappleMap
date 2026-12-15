@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wrestling Studio — Move Library</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#161922; font-family:'Inter',sans-serif; }
+  #view { position:fixed; inset:0; }
+  .glass { background:rgba(20,24,34,0.90); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.12); }
+  input[type="range"] { -webkit-appearance:none; background:rgba(255,255,255,0.18); height:8px; border-radius:999px; cursor:pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:#7c3aed; border:2px solid #fff; box-shadow:0 0 10px rgba(124,58,237,.85); }
+  .btn { padding:8px 14px; border-radius:12px; font-weight:700; font-size:15px; background:#27272a; color:#e4e4e7; border:1px solid #3f3f46; }
+  .btn:hover { background:#3f3f46; }
+  .btn.on { background:#7c3aed; color:#fff; border-color:#7c3aed; }
+  .row { padding:8px 10px; border-radius:10px; cursor:pointer; font-size:15px; color:#e4e4e7; }
+  .row:hover { background:#3f3f46; }
+  .row.sel { background:#7c3aed; color:#fff; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:#3f3f46; color:#d4d4d8; margin-right:4px; white-space:nowrap; }
+  #list::-webkit-scrollbar, #nextList::-webkit-scrollbar { width:8px; } #list::-webkit-scrollbar-thumb, #nextList::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script src="moves.js"></script>
+</head>
+<body class="text-zinc-100">
+<div id="view"></div>
+
+<!-- LEFT: find a move -->
+<div id="left" class="glass fixed top-4 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 190px)">
+  <div class="flex items-center justify-between">
+    <div class="text-[13px] font-extrabold uppercase tracking-widest text-purple-400">Wrestling Studio</div>
+    <div id="count" class="text-[13px] text-zinc-400"></div>
+  </div>
+  <div class="text-xl font-extrabold">Find a move</div>
+  <input id="search" placeholder="Type a move… (fireman, headlock, double leg)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
+  <select id="cat" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]"></select>
+  <label class="flex items-center gap-2 text-[14px] text-zinc-300"><input id="showPos" type="checkbox" class="w-4 h-4"> Also show still positions</label>
+  <div id="list" class="flex-1 overflow-y-auto min-h-[120px] pr-1"></div>
+</div>
+
+<!-- RIGHT: about this move + cameras -->
+<div id="right" class="glass fixed top-4 right-4 w-[360px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 190px)">
+  <div>
+    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400">This move</div>
+    <div id="mName" class="text-xl font-extrabold leading-tight mt-1">—</div>
+    <div id="mCats" class="mt-1"></div>
+    <div id="mFrom" class="text-[14px] text-zinc-300 mt-2"></div>
+    <div id="mTo" class="text-[14px] text-zinc-300"></div>
+  </div>
+  <div>
+    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">What can happen next</div>
+    <div id="nextList" class="overflow-y-auto max-h-[180px] pr-1"></div>
+  </div>
+  <div>
+    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Camera</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button class="btn cam on" data-cam="broadcast">Hard cam</button>
+      <button class="btn cam" data-cam="side">Side</button>
+      <button class="btn cam" data-cam="close">Close-up</button>
+      <button class="btn cam" data-cam="overhead">Overhead</button>
+    </div>
+  </div>
+  <div>
+    <div class="text-[13px] font-bold uppercase tracking-wider text-zinc-400 mb-1">View</div>
+    <div class="grid grid-cols-3 gap-2">
+      <button id="btnFlip" class="btn">Flip sides</button>
+      <button id="btnSwap" class="btn">Swap colors</button>
+      <button id="btnXray" class="btn">X-Ray</button>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM: play controls -->
+<div id="bottom" class="glass fixed bottom-4 left-4 right-4 max-w-5xl mx-auto rounded-2xl p-4 shadow-2xl z-10">
+  <div class="flex items-center gap-3 mb-3">
+    <span id="tNow" class="font-mono text-[15px] text-zinc-300 w-14">0.00s</span>
+    <input id="slider" type="range" min="0" max="1" step="0.001" value="0" class="flex-1" />
+    <span id="tEnd" class="font-mono text-[15px] text-zinc-300 w-14 text-right">0.00s</span>
+  </div>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <button id="btnPlay" class="btn on" style="min-width:90px">Pause</button>
+      <button id="btnPrev" class="btn font-mono">-1f</button>
+      <button id="btnNext" class="btn font-mono">+1f</button>
+      <button id="btnStart" class="btn">Start over</button>
+      <span id="poseInfo" class="text-[14px] text-zinc-400 ml-2"></span>
+    </div>
+    <div class="flex items-center gap-1">
+      <span class="text-[14px] text-zinc-400 mr-1">Speed:</span>
+      <button class="btn spd" data-s="0.25">0.25x</button>
+      <button class="btn spd" data-s="0.5">0.5x</button>
+      <button class="btn spd on" data-s="1">1x</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------------------------------------------------------------- data
+const DATA = window.WM_DATA;
+const J = Object.fromEntries(DATA.joints.map((n, i) => [n, i]));
+const B62 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const B62V = {}; for (let i = 0; i < 62; i++) B62V[B62[i]] = i;
+function decodePose(s) {           // -> [player][joint] = [x,y,z]  (GrappleMap format)
+  const out = [[], []];
+  for (let p = 0; p < 2; p++) for (let j = 0; j < 23; j++) {
+    const k = ((p * 23 + j) * 3) * 2, v = [];
+    for (let c = 0; c < 3; c++) v.push((B62V[s[k + c*2]] * 62 + B62V[s[k + c*2 + 1]]) / 1000);
+    out[p][j] = [v[0] - 2, v[1], v[2] - 2];
+  }
+  return out;
+}
+const MIRROR = [1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14,17,16,19,18,20,21,22];
+
+// ---------------------------------------------------------------- scene
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x161922);
+scene.fog = new THREE.FogExp2(0x161922, 0.026);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 100);
+camera.position.set(2.6, 1.9, 3.9);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+view.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0, 0.8, 0); controls.maxPolarAngle = Math.PI * 0.495;
+window.__cam = camera; window.__ctl = controls;
+
+scene.add(new THREE.HemisphereLight(0xf8fafc, 0x2b3040, 1.25));
+const key = new THREE.DirectionalLight(0xffffff, 1.42); key.position.set(3, 7, 4.5); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left:-3.6, right:3.6, top:3.6, bottom:-3.6, near:1, far:18 });
+key.shadow.bias = -0.0005; scene.add(key);
+const fill = new THREE.DirectionalLight(0xdbeafe, 0.85); fill.position.set(-3.5, 4.2, -3.8); scene.add(fill);
+
+(function ring() {
+  const g = new THREE.Group(); scene.add(g);
+  const mat = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 6.4), new THREE.MeshStandardMaterial({ color: 0xd9dde4, roughness: .85 }));
+  mat.position.y = -0.12; mat.receiveShadow = true; g.add(mat);
+  const c = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.46, 64), new THREE.MeshBasicMaterial({ color: 0x9ca3af, side: THREE.DoubleSide }));
+  c.rotation.x = -Math.PI / 2; c.position.y = 0.001; g.add(c);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(6.48, 0.75, 6.48), new THREE.MeshStandardMaterial({ color: 0x111318, roughness: .9 }));
+  apron.position.y = -0.615; g.add(apron);
+  const o = 3.05, postMat = new THREE.MeshStandardMaterial({ color: 0x1e222d, roughness: .45, metalness: .45 });
+  const hs = [0.46, 0.86, 1.26], cols = [0xdc2626, 0xf3f4f6, 0x18181b];
+  for (const [x, z] of [[-o,-o],[o,-o],[o,o],[-o,o]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1.55,16), postMat); p.position.set(x,.65,z); g.add(p); }
+  hs.forEach((y, i) => { const m = new THREE.MeshStandardMaterial({ color: cols[i], roughness: .55 }), geo = new THREE.CylinderGeometry(.018,.018,o*2,12);
+    for (const [x, z, rx] of [[0,o,0],[0,-o,0],[o,0,1],[-o,0,1]]) { const r = new THREE.Mesh(geo, m); if (rx) r.rotation.x = Math.PI/2; else r.rotation.z = Math.PI/2; r.position.set(x,y,z); g.add(r); } });
+})();
+
+// ---------------------------------------------------------------- dummies (one solid color each, green front stripe, eyes + nose)
+const COLORS = [0xdc2626, 0x6d28d9];       // player 0 red, player 1 purple
+const allMats = [];
+function makeDummy(color) {
+  const root = new THREE.Group(); scene.add(root);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: .6, metalness: .04 }); allMats.push(mat);
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const ball = (r, m = mat) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), m); s.castShadow = true; root.add(s); return s; };
+  const limb = (r1, r2, m = mat) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, 1, 16), m); c.castShadow = true; root.add(c); return c; };
+  const R = { LeftToe:.035, RightToe:.035, LeftHeel:.04, RightHeel:.04, LeftAnkle:.05, RightAnkle:.05, LeftKnee:.065, RightKnee:.065,
+              LeftHip:.085, RightHip:.085, LeftShoulder:.07, RightShoulder:.07, LeftElbow:.055, RightElbow:.055, LeftWrist:.045, RightWrist:.045,
+              LeftHand:.045, RightHand:.045, LeftFingers:.035, RightFingers:.035, Core:.12, Neck:.06, Head:.11 };
+  const balls = DATA.joints.map(n => ball(R[n]));
+  const S = (a, b, r1, r2) => ({ a: J[a], b: J[b], m: limb(r1, r2) });
+  const bones = [];
+  for (const s of ['Left', 'Right']) bones.push(
+    S(s+'Hip', s+'Knee', .08, .062), S(s+'Knee', s+'Ankle', .062, .046), S(s+'Ankle', s+'Heel', .04, .04),
+    S(s+'Heel', s+'Toe', .04, .035), S(s+'Ankle', s+'Toe', .04, .035),
+    S(s+'Shoulder', s+'Elbow', .056, .046), S(s+'Elbow', s+'Wrist', .046, .038), S(s+'Wrist', s+'Hand', .04, .04), S(s+'Hand', s+'Fingers', .036, .03),
+    S(s+'Hip', 'Core', .09, .1), S(s+'Shoulder', 'Neck', .07, .06));
+  bones.push(S('LeftHip', 'RightHip', .09, .09), S('Core', 'Neck', .13, .12), S('Neck', 'Head', .05, .05));
+  const stripe = limb(.022, .022, stripeMat);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), noseMat = new THREE.MeshBasicMaterial({ color: 0xffe600 });
+  const head = balls[J.Head];
+  for (const x of [.036, -.036]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.025, 14, 12), eyeMat); e.position.set(x, .022, .095); head.add(e); }
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(.028, .046, .044), noseMat); nose.position.set(0, -.012, .105); head.add(nose);
+  return { root, mat, balls, bones, stripe, head };
+}
+const dummies = [makeDummy(COLORS[0]), makeDummy(COLORS[1])];
+const up = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3(), tA = new THREE.Vector3(), tB = new THREE.Vector3();
+function seg(mesh, a, b) {
+  tmp.subVectors(b, a); const len = tmp.length();
+  mesh.position.addVectors(a, b).multiplyScalar(.5);
+  if (len > 1e-5) mesh.quaternion.setFromUnitVectors(up, tmp.normalize());
+  mesh.scale.set(1, Math.max(len, 1e-4), 1);
+}
+function poseDummy(d, P) {   // P: array of 23 Vector3
+  P.forEach((p, i) => d.balls[i].position.copy(p));
+  for (const b of d.bones) seg(b.m, P[b.a], P[b.b]);
+  const spineUp = tA.subVectors(P[J.Neck], P[J.Core]).normalize();
+  const right = tB.subVectors(P[J.RightShoulder], P[J.LeftShoulder]);
+  const fwd = new THREE.Vector3().crossVectors(spineUp, right).normalize();
+  seg(d.stripe, P[J.Core].clone().addScaledVector(fwd, .125), P[J.Neck].clone().addScaledVector(fwd, .07));
+  // head faces the chest direction, tipped with the neck
+  const hUp = new THREE.Vector3().subVectors(P[J.Head], P[J.Neck]).normalize();
+  const hFwd = fwd.clone().sub(hUp.clone().multiplyScalar(fwd.dot(hUp))).normalize();
+  const hRight = new THREE.Vector3().crossVectors(hUp, hFwd);
+  d.head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, hFwd));
+}
+
+// ---------------------------------------------------------------- move playback
+let cur = null;          // { move, frames:[pose], times:[t], dur }
+let time = 0, playing = true, speed = 1, flip = false, swapCol = false;
+function loadMove(idx) {
+  const m = DATA.moves[idx];
+  let frames = m.f.map(decodePose);
+  // center the pair on the ring
+  const c0 = frames[0][0][J.Core], c1 = frames[0][1][J.Core];
+  const cx = (c0[0] + c1[0]) / 2, cz = (c0[2] + c1[2]) / 2;
+  frames = frames.map(f => f.map(pl => pl.map(p => [p[0] - cx, p[1], p[2] - cz])));
+  const times = [0];
+  for (let i = 1; i < frames.length; i++) {
+    let mx = 0;
+    for (let p = 0; p < 2; p++) for (let j = 0; j < 23; j++) {
+      const a = frames[i-1][p][j], b = frames[i][p][j];
+      mx = Math.max(mx, Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]));
+    }
+    times.push(times[i-1] + Math.min(0.8, Math.max(0.15, mx / 1.1)));
+  }
+  cur = { idx, m, frames, times, dur: times[times.length - 1] };
+  time = 0;
+  document.getElementById('slider').max = Math.max(cur.dur, 0.001);
+  document.getElementById('tEnd').textContent = cur.dur.toFixed(2) + 's';
+  showInfo();
+  applyTime();
+  document.querySelectorAll('#list .row').forEach(r => r.classList.toggle('sel', +r.dataset.i === idx));
+}
+const cr = (p0, p1, p2, p3, t) => { const t2 = t*t, t3 = t2*t;
+  return .5 * ((2*p1) + (-p0+p2)*t + (2*p0-5*p1+4*p2-p3)*t2 + (-p0+3*p1-3*p2+p3)*t3); };
+function poseAt(t) {
+  const { frames, times } = cur, n = frames.length;
+  if (n === 1) return frames[0];
+  let i = 0; while (i < n - 2 && t > times[i+1]) i++;
+  const u = Math.min(1, Math.max(0, (t - times[i]) / (times[i+1] - times[i])));
+  const f0 = frames[Math.max(0, i-1)], f1 = frames[i], f2 = frames[i+1], f3 = frames[Math.min(n-1, i+2)];
+  return [0, 1].map(p => f1[p].map((_, j) => [0,1,2].map(c => cr(f0[p][j][c], f1[p][j][c], f2[p][j][c], f3[p][j][c], u))));
+}
+function applyTime() {
+  if (!cur) return;
+  let pose = poseAt(time);
+  for (let p = 0; p < 2; p++) {
+    let pts = pose[p];
+    if (flip) pts = pts.map((_, j) => { const q = pts[MIRROR[j]]; return [-q[0], q[1], q[2]]; });
+    const vecs = pts.map(q => new THREE.Vector3(q[0], Math.max(q[1], 0.02), q[2]));
+    poseDummy(dummies[p], vecs);
+  }
+  const { times } = cur; let k = 0; while (k < times.length - 1 && time >= times[k+1] - 1e-6) k++;
+  document.getElementById('tNow').textContent = time.toFixed(2) + 's';
+  document.getElementById('slider').value = time;
+  document.getElementById('poseInfo').textContent = cur.frames.length > 1 ? `Pose ${k+1} of ${cur.frames.length}` : 'Still position';
+}
+window.__wm = { loadMove, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false) };
+
+// ---------------------------------------------------------------- finding moves
+const nameOf = n => DATA.nodes[n].n || 'an unnamed position';
+const pretty = s => s.replace(/\s+/g, ' ').trim();
+const catSel = document.getElementById('cat');
+catSel.innerHTML = '<option value="">All kinds of moves</option>' + DATA.cats.map(c => `<option>${c}</option>`).join('');
+function refreshList() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const c = catSel.value, showPos = document.getElementById('showPos').checked;
+  const rows = [];
+  DATA.moves.forEach((m, i) => {
+    if (m.k === 'pos' && !showPos) return;
+    if (c && !m.c.includes(c)) return;
+    if (q) {
+      const hay = (m.n + ' ' + m.t.join(' ') + ' ' + nameOf(m.a) + ' ' + nameOf(m.b)).toLowerCase().replace(/_/g, ' ');
+      if (!hay.includes(q)) return;
+    }
+    rows.push(i);
+  });
+  document.getElementById('count').textContent = rows.length + ' found';
+  const list = document.getElementById('list');
+  list.innerHTML = rows.slice(0, 300).map(i => { const m = DATA.moves[i];
+    return `<div class="row ${cur && cur.idx === i ? 'sel' : ''}" data-i="${i}"><div class="font-semibold">${pretty(m.n)}${m.k === 'pos' ? ' <span class="chip">still</span>' : ''}</div>
+      <div class="text-[12px] text-zinc-400 truncate">${pretty(nameOf(m.a))} → ${pretty(nameOf(m.b))}</div></div>`; }).join('')
+    + (rows.length > 300 ? `<div class="text-[13px] text-zinc-500 p-2">Showing the first 300 — type more to narrow it down.</div>` : '');
+}
+document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadMove(+r.dataset.i); setPlaying(true); } });
+['search', 'cat', 'showPos'].forEach(id => document.getElementById(id).addEventListener('input', refreshList));
+
+function showInfo() {
+  const m = cur.m;
+  document.getElementById('mName').textContent = pretty(m.n);
+  document.getElementById('mCats').innerHTML = m.c.map(c => `<span class="chip">${c}</span>`).join(' ');
+  document.getElementById('mFrom').innerHTML = m.k === 'pos' ? 'A still position' : `<b>Starts:</b> ${pretty(nameOf(m.a))}`;
+  document.getElementById('mTo').innerHTML = m.k === 'pos' ? '' : `<b>Ends:</b> ${pretty(nameOf(m.b))}`;
+  const nexts = [];
+  DATA.moves.forEach((x, i) => { if (x.k === 'move' && x.a === m.b && i !== cur.idx) nexts.push(i); });
+  document.getElementById('nextList').innerHTML = nexts.length
+    ? nexts.map(i => `<div class="row" data-i="${i}"><div class="font-semibold">${pretty(DATA.moves[i].n)}</div><div class="text-[12px] text-zinc-400">→ ${pretty(nameOf(DATA.moves[i].b))}</div></div>`).join('')
+    : '<div class="text-[14px] text-zinc-500">Nothing follows this one yet.</div>';
+}
+document.getElementById('nextList').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) { loadMove(+r.dataset.i); setPlaying(true); } });
+
+// ---------------------------------------------------------------- controls
+function setPlaying(v) { playing = v; const b = document.getElementById('btnPlay'); b.textContent = v ? 'Pause' : 'Play'; }
+document.getElementById('btnPlay').onclick = () => { if (!playing && cur && time >= cur.dur - 1e-3) time = 0; setPlaying(!playing); };
+const step = dir => { if (!cur) return; setPlaying(false); time = Math.min(cur.dur, Math.max(0, time + dir / 30)); applyTime(); };
+document.getElementById('btnPrev').onclick = () => step(-1);
+document.getElementById('btnNext').onclick = () => step(1);
+document.getElementById('btnStart').onclick = () => { time = 0; applyTime(); setPlaying(true); };
+document.getElementById('slider').addEventListener('input', e => { setPlaying(false); time = +e.target.value; applyTime(); });
+document.querySelectorAll('.spd').forEach(b => b.onclick = () => { document.querySelectorAll('.spd').forEach(x => x.classList.remove('on')); b.classList.add('on'); speed = +b.dataset.s; });
+document.getElementById('btnFlip').onclick = e => { flip = !flip; e.target.classList.toggle('on', flip); applyTime(); };
+document.getElementById('btnSwap').onclick = e => { swapCol = !swapCol; e.target.classList.toggle('on', swapCol);
+  dummies[0].mat.color.setHex(COLORS[swapCol ? 1 : 0]); dummies[1].mat.color.setHex(COLORS[swapCol ? 0 : 1]); };
+let xray = false;
+document.getElementById('btnXray').onclick = e => { xray = !xray; e.target.classList.toggle('on', xray);
+  allMats.forEach(m => { m.transparent = xray; m.opacity = xray ? .55 : 1; m.needsUpdate = true; }); };
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnPlay').click(); }
+  else if (e.code === 'ArrowLeft') step(-1); else if (e.code === 'ArrowRight') step(1); });
+
+const CAMS = { broadcast: [[2.6, 1.9, 3.9], [0, .8, 0]], side: [[4.2, 1.1, 0], [0, .7, 0]],
+               close: [[1.6, 1.0, 1.9], [0, .7, 0]], overhead: [[0.1, 5.2, 1.2], [0, .5, 0]] };
+let camMove = null;
+document.querySelectorAll('.cam').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.cam').forEach(x => x.classList.toggle('on', x === b));
+  const [p, t] = CAMS[b.dataset.cam];
+  camMove = { p0: camera.position.clone(), p1: new THREE.Vector3(...p), t0: controls.target.clone(), t1: new THREE.Vector3(...t), a: 0 };
+});
+controls.addEventListener('start', () => camMove = null);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+// ---------------------------------------------------------------- go
+refreshList();
+const start = DATA.moves.findIndex(m => m.k === 'move' && /fireman/i.test(m.n) && m.f.length >= 5);
+loadMove(start >= 0 ? start : DATA.moves.findIndex(m => m.k === 'move'));
+const clock = new THREE.Clock();
+(function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), .05);
+  if (playing && cur && cur.dur > 0) { time += dt * speed; if (time > cur.dur + 0.6) time = 0; applyTime(); }
+  if (camMove) { camMove.a = Math.min(1, camMove.a + dt * 3); const s = camMove.a * camMove.a * (3 - 2 * camMove.a);
+    camera.position.lerpVectors(camMove.p0, camMove.p1, s); controls.target.lerpVectors(camMove.t0, camMove.t1, s); if (camMove.a >= 1) camMove = null; }
+  controls.update(); renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
