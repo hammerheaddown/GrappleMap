@@ -44,7 +44,8 @@
 <div id="tabs" class="glass fixed top-4 left-1/2 -translate-x-1/2 rounded-2xl p-1.5 shadow-2xl z-20 flex gap-1">
   <button class="tab on" data-tab="find">1. Find a move</button>
   <button class="tab" data-tab="fix">2. Fix a move</button>
-  <button class="tab" data-tab="video">3. Make a video</button>
+  <button class="tab" data-tab="load">3. Load a move</button>
+  <button class="tab" data-tab="video">4. Make a video</button>
 </div>
 
 <!-- ============ TAB 1: FIND ============ -->
@@ -56,8 +57,6 @@
   <input id="search" placeholder="Type a move… (fireman, headlock, double leg)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
   <select id="cat" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]"></select>
   <label class="flex items-center gap-2 text-[14px] text-zinc-300"><input id="showPos" type="checkbox" class="w-4 h-4"> Also show still positions</label>
-  <button id="btnOpen1" class="btn">Open one of my saved moves</button>
-  <div id="openMsg" class="text-[14px] text-red-300"></div>
   <div id="list" class="scroll flex-1 overflow-y-auto min-h-[120px] pr-1"></div>
 </div>
 <div id="pInfo" class="glass fixed top-24 right-4 w-[360px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3" style="max-height:calc(100vh - 420px)">
@@ -99,10 +98,21 @@
   <input id="saveName" placeholder="Name for this move" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
   <button id="btnSave" class="btn green big">Save this move</button>
   <div id="saveMsg" class="text-[14px] text-zinc-300"></div>
-  <button id="btnOpen2" class="btn">Open one of my saved moves</button>
 </div>
 
-<!-- ============ TAB 3: VIDEO ============ -->
+<!-- ============ TAB 3: LOAD ============ -->
+<div id="pLoad" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3">
+  <div class="text-xl font-extrabold">Load a move</div>
+  <div class="text-[15px] text-zinc-300 leading-relaxed">Open a move file (.json): one you saved in "Fix a move", or one Gemini made for you.</div>
+  <button id="btnLoad" class="btn green big">📂 Choose a move file</button>
+  <div id="loadMsg" class="text-[16px] leading-relaxed"></div>
+  <div id="loadNext" class="hidden2 grid grid-cols-2 gap-2">
+    <button class="btn big" data-go="fix">Fix it</button>
+    <button class="btn big" data-go="video">Make a video</button>
+  </div>
+</div>
+
+<!-- ============ TAB 4: VIDEO ============ -->
 <div id="pVideo" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3">
   <div class="text-xl font-extrabold">Make a video</div>
   <div class="text-[15px] text-zinc-300">Move: <b id="vidName" class="text-white">—</b></div>
@@ -503,16 +513,36 @@ async function saveMove() {
   } catch (err) { if (err.name !== 'AbortError') $('saveMsg').textContent = 'Could not save: ' + err.message; }
 }
 $('btnSave').onclick = saveMove;
-const openFile = () => $('fileIn').click();
-$('btnOpen1').onclick = openFile; $('btnOpen2').onclick = openFile;
+$('btnLoad').onclick = () => $('fileIn').click();
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => setTab(b.dataset.go));
+function checkMove(d) {   // returns a plain-words problem, or '' if the file is good
+  if (!d || typeof d !== 'object') return 'The file is empty or not a move file.';
+  if (!Array.isArray(d.frames) || !d.frames.length) return 'The file has no poses in it (no "frames").';
+  if (!Array.isArray(d.times) || d.times.length !== d.frames.length) return `The file has ${d.frames.length} poses but ${Array.isArray(d.times) ? d.times.length : 0} times. There must be one time for every pose.`;
+  for (let i = 0; i < d.frames.length; i++) {
+    const f = d.frames[i];
+    if (!Array.isArray(f) || f.length !== 2) return `Pose ${i+1} should have 2 wrestlers in it.`;
+    for (let p = 0; p < 2; p++) {
+      if (!Array.isArray(f[p]) || f[p].length !== 23) return `Pose ${i+1}: the ${p ? 'purple' : 'red'} wrestler should have 23 points, but has ${Array.isArray(f[p]) ? f[p].length : 0}.`;
+      for (const q of f[p]) if (!Array.isArray(q) || q.length !== 3 || q.some(v => typeof v !== 'number' || !isFinite(v))) return `Pose ${i+1}: a point of the ${p ? 'purple' : 'red'} wrestler is not 3 numbers.`;
+    }
+    if (i && !(d.times[i] > d.times[i-1])) return `The times must go up: pose ${i+1} has time ${d.times[i]}, which is not after ${d.times[i-1]}.`;
+  }
+  return '';
+}
 $('fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try {
-    const d = JSON.parse(await f.text());
-    if (!d.frames || !d.times) throw new Error('this is not a Wrestling Studio move file.');
-    setMove({ name: d.name || f.name, src: 'mine', idx: -1, m: null, frames: d.frames, times: d.times });
-    $('openMsg').textContent = ''; setPlaying(tab !== 'fix');
-  } catch (err) { const msg = 'Could not open that file: ' + err.message; $('openMsg').textContent = msg; $('saveMsg').textContent = msg; }
+  $('loadNext').classList.add('hidden2');
+  let d;
+  try { d = JSON.parse(await f.text()); }
+  catch { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open "${f.name}".</b><br>It is not a move file (it is not JSON). Make sure you saved Gemini's code block as a .json file.</span>`; return; }
+  const problem = checkMove(d);
+  if (problem) { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open "${f.name}".</b><br>${problem}</span>`; return; }
+  const times = d.times.map(t => t - d.times[0]);
+  setMove({ name: d.name || f.name.replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times });
+  $('loadMsg').innerHTML = `<span class="text-green-300"><b>Loaded: ${cur.name}</b></span><br><span class="text-zinc-300">${cur.frames.length} poses, ${cur.dur.toFixed(2)} seconds long.</span>`;
+  $('loadNext').classList.remove('hidden2');
+  setPlaying(true);
 });
 
 // ================================================================ tab 3: record a video
@@ -578,7 +608,7 @@ function setTab(t) {
   tab = t;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('pFind').classList.toggle('hidden2', t !== 'find'); $('pInfo').classList.toggle('hidden2', t !== 'find');
-  $('pFix').classList.toggle('hidden2', t !== 'fix'); $('pVideo').classList.toggle('hidden2', t !== 'video');
+  $('pFix').classList.toggle('hidden2', t !== 'fix'); $('pVideo').classList.toggle('hidden2', t !== 'video'); $('pLoad').classList.toggle('hidden2', t !== 'load');
   $('pCam').classList.toggle('hidden2', t === 'video');
   selMark.visible = t === 'fix' && !!sel;
   if (t === 'fix') setPlaying(false);
