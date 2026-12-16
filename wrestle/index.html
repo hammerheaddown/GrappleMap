@@ -28,13 +28,14 @@
   .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:#3f3f46; color:#d4d4d8; margin-right:4px; white-space:nowrap; }
   .lbl { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#a1a1aa; }
   .sect { border-top:1px solid #3f3f46; padding-top:10px; }
-  #pFix > *, #fixSide > *, #pRead > * { flex-shrink:0; }
+  #pFix > *, #fixSide > *, #pRead > *, #pLoad > * { flex-shrink:0; }
   .chk { display:flex; align-items:center; gap:8px; font-size:15px; color:#e4e4e7; cursor:pointer; }
   .chk input { width:18px; height:18px; }
   .scroll::-webkit-scrollbar { width:8px; } .scroll::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
   .hidden2 { display:none !important; }
   #bottom.fixmode { left:452px !important; right:452px !important; max-width:none !important; margin:0 !important; }
   #ticks { position:relative; height:16px; margin:0 10px; }
+  #partBand { position:absolute; top:-4px; height:38px; background:rgba(56,189,248,.28); border:2px solid #38bdf8; border-radius:6px; pointer-events:none; }
   #ticks i { position:absolute; top:0; width:14px; height:16px; margin-left:-7px; cursor:ew-resize; }
   #ticks i::after { content:''; position:absolute; left:5px; top:0; width:4px; height:16px; border-radius:2px; background:#facc15; }
   #ticks i:first-child { cursor:pointer; }
@@ -175,6 +176,8 @@
     <div class="lbl">Save</div>
     <input id="saveName" placeholder="Name for this move" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px] outline-none focus:border-purple-500" />
     <button id="btnSave" class="btn green big">Save this move</button>
+    <input id="saveTags" placeholder="Words to find it by (like: clothesline, strike, standing)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+    <button id="btnSaveDb" class="btn">☁ Save to my library</button>
     <div id="saveMsg" class="text-[14px] text-zinc-300"></div>
   </div>
 </div>
@@ -233,7 +236,7 @@
 </div>
 
 <!-- ============ TAB 3: LOAD ============ -->
-<div id="pLoad" class="hidden2 glass fixed top-24 left-4 w-[400px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3">
+<div id="pLoad" class="hidden2 glass fixed top-24 left-4 w-[430px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 120px)">
   <div class="text-xl font-extrabold">Load a move</div>
   <div class="text-[15px] text-zinc-300 leading-relaxed">Open a move file (.json): one you saved in "Fix a move", or one Gemini made for you.</div>
   <button id="btnLoad" class="btn green big">📂 Choose a move file</button>
@@ -244,6 +247,28 @@
   <div id="loadNext" class="hidden2 grid grid-cols-2 gap-2">
     <button class="btn big" data-go="fix">Fix it</button>
     <button class="btn big" data-go="video">Make a video</button>
+  </div>
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">My move library (online)</div>
+    <div id="dbOff" class="flex flex-col gap-2">
+      <div class="text-[13px] text-zinc-400">Connect once to your Supabase project. Only people you add in Supabase can log in.</div>
+      <input id="dbUrl" placeholder="Project URL (https://xxxx.supabase.co)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <input id="dbKey" type="password" autocomplete="off" placeholder="Publishable key (or anon key)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <input id="dbEmail" placeholder="Your email" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <input id="dbPass" type="password" autocomplete="off" placeholder="Your password" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <button id="btnDbIn" class="btn green">Log in</button>
+    </div>
+    <div id="dbOn" class="hidden2 flex flex-col gap-2">
+      <div id="dbWho" class="text-[15px] text-green-300"></div>
+      <select id="dbPick" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px]"></select>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnDbOpen" class="btn green">📂 Open it</button>
+        <button id="btnDbDel" class="btn">🗑 Delete it</button>
+        <button id="btnDbRefresh" class="btn">↻ Refresh list</button>
+        <button id="btnDbOut" class="btn">Log out</button>
+      </div>
+    </div>
+    <div id="dbMsg" class="text-[14px] text-zinc-300"></div>
   </div>
 </div>
 
@@ -341,7 +366,7 @@
 <div id="bottom" class="glass fixed bottom-4 left-4 right-4 max-w-5xl mx-auto rounded-2xl p-4 shadow-2xl z-10">
   <div class="flex items-center gap-3">
     <span id="tNow" class="font-mono text-[15px] text-zinc-300 w-14">0.00s</span>
-    <div class="flex-1"><input id="slider" type="range" min="0" max="1" step="0.001" value="0" class="w-full" /><div id="ticks"></div></div>
+    <div class="flex-1 relative" id="slideWrap"><input id="slider" type="range" min="0" max="1" step="0.001" value="0" class="w-full" /><div id="ticks"></div><div id="partBand" class="hidden2"></div></div>
     <span id="tEnd" class="font-mono text-[15px] text-zinc-300 w-14 text-right">0.00s</span>
   </div>
   <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
@@ -359,7 +384,21 @@
       <button class="btn spd on" data-s="1">1x</button>
     </div>
   </div>
-  <div class="text-[12px] text-zinc-500 mt-1">Yellow marks under the timeline = poses.</div>
+  <div id="partRow" class="hidden2 flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-zinc-700">
+    <span class="text-[14px] text-zinc-300 font-bold">Speed up part:</span>
+    <button id="btnPartA" class="btn">Start here</button>
+    <button id="btnPartB" class="btn">End here</button>
+    <span id="partInfo" class="text-[14px] text-sky-300 font-bold"></span>
+    <span id="partSpeeds" class="hidden2 flex items-center gap-1">
+      <button class="btn pspd" data-k="0.5">0.5x</button>
+      <button class="btn pspd" data-k="2">2x</button>
+      <button class="btn pspd" data-k="2.5">2.5x</button>
+      <input id="partK" type="number" step="0.1" min="0.1" max="10" placeholder="x" class="w-16 px-2 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-[15px]" />
+      <button id="btnPartGo" class="btn green">Use it</button>
+      <button id="btnPartClear" class="btn">Clear</button>
+    </span>
+  </div>
+  <div class="text-[12px] text-zinc-500 mt-1">Yellow marks under the timeline = poses. <span id="partHelp" class="hidden2">To speed up one part: hold Shift and drag along the timeline (or use Start here / End here).</span></div>
 </div>
 <input id="fileIn" type="file" accept=".json" class="hidden" />
 <input id="clipIn" type="file" accept="video/*" class="hidden" />
@@ -1102,9 +1141,10 @@ function libFill() {
   DATA.moves.forEach((m, i) => { if (m.k !== 'move') return; const hay = (pretty(m.n) + ' ' + m.t.join(' ').replace(/_/g, ' ')).toLowerCase();
     if (words.every(w => hay.includes(w))) hits.push(i); });
   hits.sort((a, b) => (pretty(DATA.moves[a].n).toLowerCase().includes(words.join(' ')) ? 0 : 1) - (pretty(DATA.moves[b].n).toLowerCase().includes(words.join(' ')) ? 0 : 1));
-  $('libPick').innerHTML = hits.length ? hits.slice(0, 60).map(i => { const m = DATA.moves[i];
-      return `<option value="${i}">${pretty(m.n)} — ${m.f.length} poses — ends: ${pretty(nameOf(m.b)).slice(0, 40)}</option>`; }).join('')
-    : '<option value="">No move with those words. Try fewer words.</option>';
+  const mine = (typeof DB !== 'undefined' ? DB.list : []).filter(m => words.every(w => (m.name + ' ' + (m.tags || '')).toLowerCase().includes(w)));
+  const opts = mine.map(m => `<option value="db:${m.id}">★ ${m.name} — my library</option>`).concat(hits.slice(0, 60).map(i => { const m = DATA.moves[i];
+      return `<option value="${i}">${pretty(m.n)} — ${m.f.length} poses — ends: ${pretty(nameOf(m.b)).slice(0, 40)}</option>`; }));
+  $('libPick').innerHTML = opts.length ? opts.join('') : '<option value="">No move with those words. Try fewer words.</option>';
 }
 function libEnds() {
   if (!cur) return;
@@ -1132,14 +1172,20 @@ function fitLibrary(lib, A) {
   }
   return best;
 }
-$('btnLibIn').onclick = () => {
-  const idx = +$('libPick').value;
+$('btnLibIn').onclick = async () => {
+  const pickV = $('libPick').value, idx = +pickV;
   if ($('libPick').value === '') { $('libMsg').textContent = 'Find a move first: type in the box above.'; return; }
   setPlaying(false);
   const a = poseIndexAt(time);
   if (a < 0) { $('libMsg').innerHTML = '<span class="text-orange-300">Click the yellow mark where the move should start first.</span>'; return; }
   libEnds(); const endV = $('libEnd').value;
-  const m = DATA.moves[idx], raw = m.f.map(decodePose), lt = autoTimes(raw);
+  let m, raw, lt;
+  if (pickV.startsWith('db:')) {
+    $('libMsg').textContent = 'Getting it from your library…';
+    try { const d = await dbGetMove(pickV.slice(3)); const problem = checkMove(d.data); if (problem) throw new Error(problem);
+      m = { n: d.name }; raw = d.data.frames; lt = d.data.times.map(t => t - d.data.times[0]); }
+    catch (e) { $('libMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; return; }
+  } else { m = DATA.moves[idx]; raw = m.f.map(decodePose); lt = autoTimes(raw); }
   const fit = fitLibrary(raw, cur.frames[a]);
   pushUndo();
   const ta = cur.times[a];
@@ -1209,10 +1255,13 @@ function syncClip(force) {
 }
 
 // ---------------- save / load
+function moveData(name) {
+  return { app: 'Wrestling Studio', version: 1, name, unsure: cur.unsure || undefined, clipRange: cur.clipRange || undefined, timeline: cur.timeline || undefined,
+    times: cur.times.map(t => +t.toFixed(4)), frames: cur.frames.map(f => f.map(pl => pl.map(p => p.map(v => +v.toFixed(4))))) };
+}
 async function saveMove() {
   const name = ($('saveName').value || cur.name || 'my move').trim();
-  const data = { app: 'Wrestling Studio', version: 1, name, unsure: cur.unsure || undefined, clipRange: cur.clipRange || undefined, timeline: cur.timeline || undefined,
-    times: cur.times.map(t => +t.toFixed(4)), frames: cur.frames.map(f => f.map(pl => pl.map(p => p.map(v => +v.toFixed(4))))) };
+  const data = moveData(name);
   const text = JSON.stringify(data), file = (name.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'my move') + '.json';
   try {
     if (window.showSaveFilePicker) {
@@ -1296,6 +1345,138 @@ function ask(title, text, yes, no, onYes, onNo) {
   $('askNo').onclick = () => { $('askBox').classList.add('hidden2'); onNo && onNo(); };
 }
 
+
+
+// ================================================================ speed up / slow down one part of the move
+let part = null;   // { a, b } in seconds
+function showPart() {
+  const band = $('partBand');
+  if (!part || !cur || cur.dur <= 0) { band.classList.add('hidden2'); $('partSpeeds').classList.add('hidden2'); $('partInfo').textContent = part ? `Start ${part.a.toFixed(2)}s — now set the end` : ''; return; }
+  const box = $('ticks'), w = box.getBoundingClientRect().width, off = box.offsetLeft;
+  band.style.left = (off + part.a / cur.dur * w) + 'px'; band.style.width = Math.max(3, (part.b - part.a) / cur.dur * w) + 'px';
+  band.classList.remove('hidden2'); $('partSpeeds').classList.remove('hidden2');
+  $('partInfo').textContent = `${part.a.toFixed(2)}s to ${part.b.toFixed(2)}s`;
+}
+$('btnPartA').onclick = () => { setPlaying(false); part = { a: time, b: part && part.b > time + 0.02 ? part.b : null }; if (!part.b) { $('partBand').classList.add('hidden2'); $('partSpeeds').classList.add('hidden2'); $('partInfo').textContent = `Start ${time.toFixed(2)}s — now move to the end and press End here`; } else showPart(); };
+$('btnPartB').onclick = () => {
+  setPlaying(false);
+  if (!part) { $('partInfo').textContent = 'Press Start here first.'; return; }
+  if (time <= part.a + 0.02) { $('partInfo').textContent = 'The end has to be after the start.'; return; }
+  part.b = time; showPart();
+};
+$('btnPartClear').onclick = () => { part = null; showPart(); };
+// Shift + drag along the timeline = highlight a part
+$('slider').addEventListener('pointerdown', e => {
+  if (!e.shiftKey || tab !== 'fix' || !cur) return;
+  e.preventDefault(); setPlaying(false);
+  const box = $('slider').getBoundingClientRect(), tAt = x => Math.max(0, Math.min(cur.dur, (x - box.left) / box.width * cur.dur));
+  const t0 = tAt(e.clientX); part = { a: t0, b: t0 };
+  const mv = ev => { const t = tAt(ev.clientX); part = { a: Math.min(t0, t), b: Math.max(t0, t) }; showPart(); };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (part.b - part.a < 0.02) { part = null; } showPart(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}, true);
+function insertPoseAt(t) {   // add a pose at time t (if there isn't one) without changing the motion
+  let i = poseIndexAt(t); if (i >= 0) { cur.times[i] = t; return i; }
+  const P = clonePose(poseAt(t)); let k = 0; while (k < cur.times.length && cur.times[k] < t) k++;
+  cur.frames.splice(k, 0, P); cur.times.splice(k, 0, t); if (cur.unsure) cur.unsure.splice(k, 0, false); return k;
+}
+function speedPart(k) {
+  if (!part || !(part.b > part.a)) { $('partInfo').textContent = 'Highlight a part first.'; return; }
+  if (!(k >= 0.1 && k <= 10)) { $('partInfo').textContent = 'Pick a speed between 0.1x and 10x.'; return; }
+  pushUndo();
+  const a = part.a, b = part.b; insertPoseAt(a); insertPoseAt(b);
+  const shrink = (b - a) - (b - a) / k;
+  cur.times = cur.times.map(t => t <= a + 1e-6 ? t : t <= b + 1e-6 ? a + (t - a) / k : t - shrink);
+  part = { a, b: a + (b - a) / k };
+  recalcDur(); time = Math.min(time, cur.dur); applyTime(); changed(); showPart();
+  $('fixMsg').textContent = `That part now plays at ${k}x (${(b - a).toFixed(2)}s became ${((b - a) / k).toFixed(2)}s). Press Play to see it. Undo takes it back.`;
+}
+document.querySelectorAll('.pspd').forEach(bt => bt.onclick = () => speedPart(+bt.dataset.k));
+$('btnPartGo').onclick = () => speedPart(+$('partK').value);
+addEventListener('resize', showPart);
+
+// ================================================================ my move library (Supabase)
+var DB = { list: [] };
+const dbCfg = () => { try { return JSON.parse(localStorage.getItem('wsDb') || 'null'); } catch { return null; } };
+const dbSave = c => { try { c ? localStorage.setItem('wsDb', JSON.stringify(c)) : localStorage.removeItem('wsDb'); } catch {} };
+function dbPlain(status, body) {
+  const m = (body && (body.msg || body.message || body.error_description || body.error)) || '';
+  if (status === 400 && /invalid login|credentials/i.test(m)) return 'Wrong email or password.';
+  if (status === 401 || /JWT|token/i.test(m)) return 'Your login ran out. Log in again.';
+  if (status === 404 || /relation .* does not exist|Could not find the table/i.test(m)) return 'The moves table is not set up in Supabase yet. Run the setup code first.';
+  if (status === 403 || /row-level security/i.test(m)) return 'Supabase says you are not allowed to do that (you can only change your own moves).';
+  return (m || 'Something went wrong') + ` (code ${status}).`;
+}
+async function dbAuth(grant, payload, c) {
+  let res, body;
+  try { res = await fetch(`${c.url}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: c.key, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); body = await res.json().catch(() => ({})); }
+  catch { throw new Error('Could not reach Supabase. Check the Project URL and the internet.'); }
+  if (!res.ok) throw new Error(dbPlain(res.status, body));
+  return { ...c, token: body.access_token, refresh: body.refresh_token, until: Date.now() + (body.expires_in || 3600) * 1000 - 60000, uid: body.user && body.user.id, email: body.user && body.user.email };
+}
+async function dbCall(path, opts = {}) {
+  let c = dbCfg(); if (!c || !c.token) throw new Error('Log in to your move library first (tab "3. Load a move").');
+  if (Date.now() > c.until) { c = await dbAuth('refresh_token', { refresh_token: c.refresh }, c); dbSave(c); }
+  let res, body;
+  try { res = await fetch(`${c.url}/rest/v1/${path}`, { ...opts, headers: { apikey: c.key, Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+        body = res.status === 204 ? null : await res.json().catch(() => null); }
+  catch { throw new Error('Could not reach Supabase. Check the internet.'); }
+  if (!res.ok) throw new Error(dbPlain(res.status, body));
+  return body;
+}
+async function dbRefreshList() {
+  DB.list = await dbCall('moves?select=id,name,tags,owner,owner_email,updated_at&order=name.asc');
+  $('dbPick').innerHTML = DB.list.length ? DB.list.map(m => `<option value="${m.id}">${m.name}${m.tags ? ' — ' + m.tags : ''}${m.owner_email && m.owner !== dbCfg().uid ? ' (by ' + m.owner_email.split('@')[0] + ')' : ''}</option>`).join('')
+    : '<option value="">Your library is empty. Save a move from "Fix a move".</option>';
+  libFill();
+}
+function dbShow() {
+  const c = dbCfg(), on = !!(c && c.token);
+  $('dbOff').classList.toggle('hidden2', on); $('dbOn').classList.toggle('hidden2', !on);
+  if (on) $('dbWho').textContent = `Logged in as ${c.email} ✔`;
+  else if (c) { $('dbUrl').value = c.url || ''; $('dbEmail').value = c.email || ''; }
+}
+$('btnDbIn').onclick = async () => {
+  const url = $('dbUrl').value.trim().replace(/\/+$/, ''), key = $('dbKey').value.trim() || (dbCfg() || {}).key, email = $('dbEmail').value.trim(), pass = $('dbPass').value;
+  if (!/^https:\/\/.+/.test(url) || !key || !email || !pass) { $('dbMsg').innerHTML = '<span class="text-orange-300">Fill in all four boxes.</span>'; return; }
+  $('dbMsg').textContent = 'Logging in…';
+  try { dbSave(await dbAuth('password', { email, password: pass }, { url, key })); $('dbPass').value = ''; dbShow(); await dbRefreshList(); $('dbMsg').textContent = `Connected. ${DB.list.length} moves in the library.`; }
+  catch (e) { $('dbMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; }
+};
+$('btnDbOut').onclick = () => { const c = dbCfg(); if (c) dbSave({ url: c.url, key: c.key, email: c.email }); DB.list = []; dbShow(); libFill(); $('dbMsg').textContent = 'Logged out.'; };
+$('btnDbRefresh').onclick = async () => { try { await dbRefreshList(); $('dbMsg').textContent = `${DB.list.length} moves in the library.`; } catch (e) { $('dbMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; } };
+async function dbGetMove(id) { const r = await dbCall(`moves?id=eq.${id}&select=name,data`); if (!r || !r.length) throw new Error('That move is not in the library any more.'); return r[0]; }
+$('btnDbOpen').onclick = async () => {
+  const id = $('dbPick').value; if (!id) return;
+  $('dbMsg').textContent = 'Opening…';
+  try { const m = await dbGetMove(id); loadMoveText(JSON.stringify(m.data), `"${m.name}"`); $('dbMsg').textContent = ''; }
+  catch (e) { $('dbMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; }
+};
+$('btnDbDel').onclick = () => {
+  const id = $('dbPick').value, m = DB.list.find(x => x.id === id); if (!m) return;
+  if (m.owner !== dbCfg().uid) { $('dbMsg').innerHTML = '<span class="text-orange-300">You can only delete your own moves.</span>'; return; }
+  ask('Delete from the library?', `"${m.name}" will be deleted from the online library for everyone. This can't be undone.`, 'Delete it', 'Keep it', async () => {
+    try { await dbCall(`moves?id=eq.${id}`, { method: 'DELETE' }); await dbRefreshList(); $('dbMsg').textContent = `Deleted "${m.name}".`; }
+    catch (e) { $('dbMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; }
+  });
+};
+$('btnSaveDb').onclick = async () => {
+  const c = dbCfg(); if (!c || !c.token) { $('saveMsg').innerHTML = '<span class="text-orange-300">Log in to your library first: tab "3. Load a move", box "My move library".</span>'; return; }
+  const name = ($('saveName').value || cur.name || '').trim();
+  if (!name) { $('saveMsg').textContent = 'Type a name for the move first.'; return; }
+  const doSave = async () => {
+    $('saveMsg').textContent = 'Saving to your library…';
+    try {
+      await dbCall('moves?on_conflict=owner,name', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ owner: c.uid, owner_email: c.email, name, tags: $('saveTags').value.trim(), data: moveData(name), updated_at: new Date().toISOString() }) });
+      await dbRefreshList(); cur.name = name; $('fixName').textContent = name; changed(true);
+      $('saveMsg').innerHTML = `<span class="text-green-300"><b>Saved "${name}" to your library.</b></span> It now shows in "Put in a move from the list".`;
+    } catch (e) { $('saveMsg').innerHTML = `<span class="text-red-300"><b>${e.message}</b></span>`; }
+  };
+  const mine = DB.list.find(x => x.name === name && x.owner === c.uid);
+  if (mine) ask('Replace it?', `You already have "${name}" in your library. Replace it with this version?`, 'Replace it', 'Cancel', doSave); else doSave();
+};
+dbShow(); if ((dbCfg() || {}).token) dbRefreshList().catch(() => {});
 
 // ================================================================ Gemini: keys, calls (free key first, paid key when the free one can't)
 const GEM_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash'];
@@ -1788,6 +1969,7 @@ function setTab(t) {
   else { document.body.appendChild(cam); cam.classList.add('fixed', 'right-4', 'w-[380px]'); cam.style.bottom = '170px'; $('bottom').classList.remove('fixmode'); }
   $('pVideo').classList.toggle('hidden2', t !== 'video'); $('pLoad').classList.toggle('hidden2', t !== 'load'); $('pRead').classList.toggle('hidden2', t !== 'read');
   $('pCam').classList.toggle('hidden2', t === 'video' || t === 'read');
+  $('partRow').classList.toggle('hidden2', t !== 'fix'); $('partHelp').classList.toggle('hidden2', t !== 'fix'); if (t === 'fix') showPart();
   selMark.visible = t === 'fix' && !!sel; hoverMark.visible = false; $('tip').classList.add('hidden2');
   if (t !== 'fix') { grabMode = false; updSelButtons(); }
   if (t === 'fix') setPlaying(false);
