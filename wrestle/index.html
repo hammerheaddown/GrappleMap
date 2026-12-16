@@ -331,6 +331,7 @@
   <div class="grid grid-cols-2 gap-1.5">
     <button id="btnSwapC" class="btn">Swap colors</button>
     <button id="btnXray" class="btn">X-Ray</button>
+    <button id="btnRopes" class="btn col-span-2">🚫 Take the ropes off</button>
     <button id="btnCenter" class="btn col-span-2">⌖ Center on the wrestlers</button>
   </div>
   <div class="text-[13px] text-zinc-400 mt-2">Left-drag = turn the view · Right-drag = slide the view · Mouse wheel = zoom</div>
@@ -448,10 +449,11 @@ const fill = new THREE.DirectionalLight(0xdbeafe, 0.85); fill.position.set(-3.5,
   const apron = new THREE.Mesh(new THREE.BoxGeometry(6.48, 0.75, 6.48), new THREE.MeshStandardMaterial({ color: 0x111318, roughness: .9 }));
   apron.position.y = -0.615; g.add(apron);
   const o = 3.05, postMat = new THREE.MeshStandardMaterial({ color: 0x1e222d, roughness: .45, metalness: .45 });
+  const ropes = new THREE.Group(); g.add(ropes); window.__ropes = ropes;
   const hs = [0.46, 0.86, 1.26], cols = [0xdc2626, 0xf3f4f6, 0x18181b];
-  for (const [x, z] of [[-o,-o],[o,-o],[o,o],[-o,o]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1.55,16), postMat); p.position.set(x,.65,z); g.add(p); }
+  for (const [x, z] of [[-o,-o],[o,-o],[o,o],[-o,o]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,1.55,16), postMat); p.position.set(x,.65,z); ropes.add(p); }
   hs.forEach((y, i) => { const m = new THREE.MeshStandardMaterial({ color: cols[i], roughness: .55 }), geo = new THREE.CylinderGeometry(.018,.018,o*2,12);
-    for (const [x, z, rx] of [[0,o,0],[0,-o,0],[o,0,1],[-o,0,1]]) { const r = new THREE.Mesh(geo, m); if (rx) r.rotation.x = Math.PI/2; else r.rotation.z = Math.PI/2; r.position.set(x,y,z); g.add(r); } });
+    for (const [x, z, rx] of [[0,o,0],[0,-o,0],[o,0,1],[-o,0,1]]) { const r = new THREE.Mesh(geo, m); if (rx) r.rotation.x = Math.PI/2; else r.rotation.z = Math.PI/2; r.position.set(x,y,z); ropes.add(r); } });
 })();
 
 // ================================================================ dummies
@@ -1762,7 +1764,19 @@ $('btnCenter').onclick = () => {
   const distc = Math.max(1.6, size / (2 * Math.tan(camera.fov * Math.PI / 360)) * 1.6);
   camMove = { p0: camera.position.clone(), p1: c.clone().addScaledVector(dir, distc), t0: controls.target.clone(), t1: c, a: 0 };
 };
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+// raise the picture so the timeline bar at the bottom doesn't cover the wrestlers (not in "Make a video", so recordings stay normal)
+function frameShift() {
+  camera.aspect = innerWidth / innerHeight;
+  const bar = $('bottom'), h = (tab !== 'video' && bar && !bar.classList.contains('hidden2')) ? bar.getBoundingClientRect().height : 0;
+  if (h > 0) camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(h * 0.6), innerWidth, innerHeight); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); frameShift(); });
+// ropes on/off (remembered)
+function setRopes(on) { window.__ropes.visible = on; $('btnRopes').textContent = on ? '🚫 Take the ropes off' : '↩ Put the ropes back'; $('btnRopes').classList.toggle('on', !on);
+  try { localStorage.setItem('wsRopes', on ? '1' : '0'); } catch {} }
+$('btnRopes').onclick = () => setRopes(!window.__ropes.visible);
+setRopes((() => { try { return localStorage.getItem('wsRopes') !== '0'; } catch { return true; } })());
 
 function setTab(t) {
   tab = t;
@@ -1777,7 +1791,7 @@ function setTab(t) {
   selMark.visible = t === 'fix' && !!sel; hoverMark.visible = false; $('tip').classList.add('hidden2');
   if (t !== 'fix') { grabMode = false; updSelButtons(); }
   if (t === 'fix') setPlaying(false);
-  applyTime();
+  applyTime(); frameShift();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 window.__wm = { placeJoint: (p, fi, j, T, rest, ex) => placeJoint(p, fi, j, T, rest || restOf(cur.frames[fi][p]), ex), loadLibraryMove, setTab, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false), get cur() { return cur; }, dummies, pickSel, get locks() { return locks; } };
@@ -1786,7 +1800,7 @@ window.__wm = { placeJoint: (p, fi, j, T, rest, ex) => placeJoint(p, fi, j, T, r
 refreshList();
 const start = DATA.moves.findIndex(m => m.k === 'move' && /fireman/i.test(m.n) && m.f.length >= 5);
 loadLibraryMove(start >= 0 ? start : DATA.moves.findIndex(m => m.k === 'move'));
-offerAutosave();
+offerAutosave(); frameShift();
 const clock = new THREE.Clock();
 (function loop() {
   requestAnimationFrame(loop);
