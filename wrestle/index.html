@@ -93,6 +93,21 @@
   <div class="text-xl font-extrabold">Fix a move</div>
   <div class="text-[15px] text-zinc-300">Fixing: <b id="fixName" class="text-white">—</b></div>
   <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. Drag the belly to move the whole wrestler. Drag empty space to turn the camera. <b>Double-click empty space (or press Esc) to let go of a joint.</b></div>
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Tell it what to change (Gemini)</div>
+    <textarea id="chatIn" rows="3" class="w-full rounded-xl bg-zinc-900 border border-zinc-700 p-2.5 text-[15px] outline-none focus:border-purple-500" placeholder="Example: put purple's right arm around the outside of red's left leg, hand on the inside of his calf"></textarea>
+    <button id="btnChat" class="btn green big">💬 Ask Gemini</button>
+    <div id="chatBusy" class="hidden2 text-[20px] font-extrabold text-white"></div>
+    <div id="chatPlan" class="hidden2 flex flex-col gap-2 rounded-xl bg-zinc-900 border border-zinc-700 p-3">
+      <div class="text-[15px] font-bold text-white">Here is what it will do at this moment:</div>
+      <ol id="chatSteps" class="list-decimal pl-6 text-[15px] text-zinc-200 flex flex-col gap-1"></ol>
+      <div class="grid grid-cols-2 gap-2 mt-1">
+        <button id="btnChatDo" class="btn green">✔ Do it</button>
+        <button id="btnChatNo" class="btn">Cancel</button>
+      </div>
+    </div>
+    <div id="chatMsg" class="text-[14px] text-zinc-300"></div>
+  </div>
   <div id="selInfo" class="text-[16px] text-yellow-300 font-bold">No joint picked yet</div>
   <div id="fixMsg" class="text-[14px] text-orange-300 min-h-[0px]"></div>
 
@@ -216,9 +231,23 @@
 </div>
 
 <!-- ============ TAB 5: MOVE FROM VIDEO ============ -->
-<div id="pRead" class="hidden2 glass fixed top-24 left-4 w-[480px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 120px)">
+<div id="pRead" class="hidden2 glass fixed top-24 left-4 w-[430px] rounded-2xl p-4 shadow-2xl z-10 flex flex-col gap-3 scroll overflow-y-auto" style="max-height:calc(100vh - 120px)">
   <div class="text-xl font-extrabold">Make a move from video</div>
-  <div class="text-[14px] text-zinc-300">The studio watches your clip and reads both wrestlers' joints. Then you fix what it got wrong in "Fix a move".</div>
+  <div class="text-[14px] text-zinc-300">Gemini watches your clip and writes down what happens, moment by moment. Then the studio builds the poses from that, and you fix what is off in "Fix a move".</div>
+
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Your Gemini keys</div>
+    <div id="keyShow" class="text-[15px]"></div>
+    <div id="keyEdit" class="flex flex-col gap-2">
+      <div class="text-[13px] text-zinc-400">The studio always tries the FREE key first. If Google says the free one can't do it (daily limit, not allowed), it uses the PAID key. Keys stay on this computer only.</div>
+      <label class="text-[14px] font-bold">Free key</label>
+      <input id="keyFree" type="password" autocomplete="off" placeholder="AIza… (free tier key)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <label class="text-[14px] font-bold">Paid key</label>
+      <input id="keyPaid" type="password" autocomplete="off" placeholder="AIza… (paid key, the wrestling project)" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+      <button id="btnKeySave" class="btn green">Save keys</button>
+    </div>
+  </div>
+
   <div class="lbl">1. Your clip</div>
   <button id="btnReadClip" class="btn green big">📂 Choose your clip</button>
   <video id="readVid" class="hidden2 w-full rounded-xl bg-black" controls muted playsinline></video>
@@ -230,26 +259,24 @@
       <button id="btnSetEnd" class="btn">End here</button>
     </div>
     <div id="readRange" class="text-[16px] font-bold text-white"></div>
-    <div class="lbl mt-1">3. How many poses</div>
-    <select id="readRate" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]">
-      <option value="10">10 per second (most detail)</option>
-      <option value="8" selected>8 per second</option>
-      <option value="6">6 per second</option>
-      <option value="4">4 per second (fastest)</option>
-    </select>
-    <div class="lbl mt-1">4. Who is red?</div>
+    <div class="lbl mt-1">3. Who is red?</div>
     <select id="readRed" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[16px]">
       <option value="left">The person on the LEFT at the start</option>
       <option value="right">The person on the RIGHT at the start</option>
     </select>
-    <button id="btnReadGo" class="btn red big mt-2">🔍 Read the moves</button>
+    <button id="btnReadGo" class="btn red big mt-2">🔍 Read my clip with Gemini</button>
   </div>
   <div id="readBusy" class="hidden2 flex flex-col gap-4 rounded-xl bg-zinc-900 border border-zinc-700 p-4">
     <div id="readProg" class="text-[22px] font-extrabold text-white leading-snug"></div>
     <div class="w-full h-3 rounded-full bg-zinc-700"><div id="readBar" class="h-3 rounded-full bg-purple-500" style="width:0%"></div></div>
-    <button id="btnReadStop" class="btn self-start">Stop</button>
+    <button id="btnReadStop" class="btn self-start mt-2">Stop</button>
   </div>
   <div id="readMsg" class="text-[16px] leading-relaxed"></div>
+  <div id="readTimeline" class="hidden2 flex flex-col gap-2">
+    <div class="lbl">What Gemini saw (click a line to see that moment)</div>
+    <div id="readBeats" class="flex flex-col gap-2"></div>
+    <button id="btnBuild" class="btn red big mt-1">🏗 Build the move from this</button>
+  </div>
   <div id="readNext" class="hidden2 grid grid-cols-2 gap-2">
     <button class="btn big" data-go="fix">Fix it</button>
     <button class="btn big" data-go="video">Make a video</button>
@@ -1031,7 +1058,7 @@ function syncClip(force) {
 // ---------------- save / load
 async function saveMove() {
   const name = ($('saveName').value || cur.name || 'my move').trim();
-  const data = { app: 'Wrestling Studio', version: 1, name, unsure: cur.unsure || undefined, clipRange: cur.clipRange || undefined,
+  const data = { app: 'Wrestling Studio', version: 1, name, unsure: cur.unsure || undefined, clipRange: cur.clipRange || undefined, timeline: cur.timeline || undefined,
     times: cur.times.map(t => +t.toFixed(4)), frames: cur.frames.map(f => f.map(pl => pl.map(p => p.map(v => +v.toFixed(4))))) };
   const text = JSON.stringify(data), file = (name.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'my move') + '.json';
   try {
@@ -1072,7 +1099,7 @@ function loadMoveText(text, label) {
   if (problem) { $('loadMsg').innerHTML = `<span class="text-red-300"><b>Could not open ${label}.</b><br>${problem}</span>`; return; }
   const times = d.times.map(t => t - d.times[0]);
   setMove({ name: d.name || label.replace(/^"|"$/g, '').replace(/\.json$/i, ''), src: 'mine', idx: -1, m: null, frames: d.frames, times,
-    unsure: Array.isArray(d.unsure) && d.unsure.length === d.frames.length ? d.unsure : null, clipRange: d.clipRange || null });
+    unsure: Array.isArray(d.unsure) && d.unsure.length === d.frames.length ? d.unsure : null, clipRange: d.clipRange || null, timeline: d.timeline || null });
   $('loadMsg').innerHTML = `<span class="text-green-300"><b>Loaded: ${cur.name}</b></span><br><span class="text-zinc-300">${cur.frames.length} poses, ${cur.dur.toFixed(2)} seconds long.</span>`;
   $('loadNext').classList.remove('hidden2');
   setPlaying(true);
@@ -1117,209 +1144,399 @@ function ask(title, text, yes, no, onYes, onNo) {
 }
 
 
-// ================================================================ tab 5: make a move from video (Google MediaPipe, runs on this computer)
-const MP = Object.assign({
-  bundle: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
-  wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
-  model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
-}, window.WS_MP || {});
-let landmarker = null, readStop = false, readRange = { start: 0, end: 0 }, readURL = null;
+// ================================================================ Gemini: keys, calls (free key first, paid key when the free one can't)
+const GEM_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+const keyGet = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const keySet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
+function showKeys() {
+  const f = keyGet('wsKeyFree'), pd = keyGet('wsKeyPaid');
+  const tag = (v, name) => v ? `<span class="text-green-300">${name}: saved ✔ (…${v.slice(-4)})</span>` : `<span class="text-orange-300">${name}: not added</span>`;
+  $('keyShow').innerHTML = tag(f, 'Free key') + '<br>' + tag(pd, 'Paid key') + ((f || pd) ? '<br><button id="btnKeyChange" class="btn mt-2">Change keys</button>' : '');
+  $('keyEdit').classList.toggle('hidden2', !!(f || pd));
+  const c = $('btnKeyChange'); if (c) c.onclick = () => { $('keyEdit').classList.remove('hidden2'); c.remove(); };
+}
+$('btnKeySave').onclick = () => {
+  const f = $('keyFree').value.trim(), pd = $('keyPaid').value.trim();
+  if (f) keySet('wsKeyFree', f); if (pd) keySet('wsKeyPaid', pd);
+  $('keyFree').value = ''; $('keyPaid').value = ''; showKeys();
+};
+showKeys();
+
+class GemError extends Error {}
+let freeRestUntil = 0;   // after the free key hits its limit, skip it for a couple of minutes
+// Google's answers, in plain words
+function gemPlain(status, st, msg) {
+  if (status === 429) return 'Google says the daily or per-minute limit is used up.';
+  if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(msg)) return 'Google says this key is not valid. Copy it again from Google AI Studio.';
+  if (status === 400 && st === 'FAILED_PRECONDITION') return 'Google says the free tier can\'t be used for this. The paid key is needed.';
+  if (status === 403) return 'Google says this key is not allowed to do this.';
+  if (status === 404) return 'Google does not have that Gemini model any more.';
+  if (status === 413 || /payload|too large|exceeds/i.test(msg)) return 'The clip is too big to send. Pick a shorter part, or make the clip smaller.';
+  if (status >= 500) return 'Google is busy or having trouble right now. Try again in a minute.';
+  if (status === 400) return 'Google could not read what the studio sent (' + (msg || st || 'bad request').slice(0, 140) + ').';
+  return (msg || 'Something went wrong') + ` (code ${status}).`;
+}
+// ask Gemini. parts = [{text}|{inline_data}], returns parsed JSON (json=true) or text, plus which key was used
+async function askGemini(parts, system, { json = true, onNote } = {}) {
+  let keys = [['free', keyGet('wsKeyFree')], ['paid', keyGet('wsKeyPaid')]].filter(k => k[1]);
+  if (keys.length > 1 && Date.now() < freeRestUntil) keys = keys.filter(k => k[0] !== 'free');
+  if (!keys.length) throw new GemError('Add your Gemini keys first: tab "5. Move from video", box "Your Gemini keys".');
+  let last = '';
+  for (const [kname, key] of keys) {
+    let switchKey = false;
+    for (const model of GEM_MODELS) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let res, body;
+        try {
+          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }],
+              generationConfig: json ? { responseMimeType: 'application/json', temperature: 0.2 } : { temperature: 0.4 } })
+          });
+          body = await res.json().catch(() => ({}));
+        } catch (err) { throw new GemError('Could not reach Google. Check the internet connection and try again.'); }
+        if (res.ok) {
+          const cand = (body.candidates || [])[0];
+          const text = ((cand && cand.content && cand.content.parts) || []).filter(x => !x.thought).map(x => x.text || '').join('').trim();
+          if (!text) { last = cand && cand.finishReason === 'SAFETY' ? 'Gemini would not answer this one (safety filter).' : 'Gemini sent back an empty answer.'; break; }
+          if (!json) return { data: text, used: kname, model };
+          try { return { data: JSON.parse(text.replace(/^```(json)?/i, '').replace(/```$/, '').trim()), used: kname, model }; }
+          catch { last = 'Gemini answered, but not in the right format.'; break; }
+        }
+        const e = body.error || {}, st = e.status || '', msg = e.message || '';
+        last = gemPlain(res.status, st, msg);
+        if (res.status === 404) break;                                   // try the next model name
+        if (res.status >= 500 && attempt === 0) { onNote && onNote('Google is busy, trying again…'); await new Promise(r => setTimeout(r, 2500)); continue; }
+        if (kname === 'free' && res.status === 429) freeRestUntil = Date.now() + 120000;
+        if (res.status === 429 || res.status === 403 || res.status >= 500 || st === 'FAILED_PRECONDITION' || /API_KEY_INVALID|API key not valid/i.test(msg)) { switchKey = true; break; }
+        throw new GemError(last);                                         // our own mistake: switching keys won't help
+      }
+      if (switchKey) break;
+    }
+    if (kname === 'free' && keys.length > 1) onNote && onNote('Free key could not do it — using the paid key…');
+  }
+  throw new GemError(last + (keys.length < 2 ? ' (Only one key is added. Add the other key in tab 5 to fall back to it.)' : ''));
+}
+const b64 = buf => { let s = '', u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+function frameJPEG(videoEl, maxW = 768) {
+  if (!videoEl || !videoEl.videoWidth) return null;
+  const c = document.createElement('canvas'), k = Math.min(1, maxW / videoEl.videoWidth);
+  c.width = Math.round(videoEl.videoWidth * k); c.height = Math.round(videoEl.videoHeight * k);
+  c.getContext('2d').drawImage(videoEl, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+// ================================================================ body parts, words about poses, and the studio actions Gemini may use
+const hipMid = P => [(P[J.LeftHip][0]+P[J.RightHip][0])/2, (P[J.LeftHip][1]+P[J.RightHip][1])/2, (P[J.LeftHip][2]+P[J.RightHip][2])/2];
+const PARTS = { head: [P => P[J.Head], P => P[J.Head], .11], neck: [P => P[J.Neck], P => P[J.Head], .06], chest: [P => P[J.Neck], P => P[J.Core], .13],
+  belly: [P => P[J.Core], hipMid, .13], hips: [P => P[J.LeftHip], P => P[J.RightHip], .1] };
+for (const s of ['Left', 'Right']) { const l = s.toLowerCase();
+  Object.assign(PARTS, { [l+' shoulder']: [P => P[J[s+'Shoulder']], P => P[J[s+'Shoulder']], .07], [l+' upper arm']: [P => P[J[s+'Shoulder']], P => P[J[s+'Elbow']], .06],
+    [l+' forearm']: [P => P[J[s+'Elbow']], P => P[J[s+'Wrist']], .05], [l+' hand']: [P => P[J[s+'Wrist']], P => P[J[s+'Fingers']], .05],
+    [l+' thigh']: [P => P[J[s+'Hip']], P => P[J[s+'Knee']], .08], [l+' calf']: [P => P[J[s+'Knee']], P => P[J[s+'Ankle']], .06],
+    [l+' foot']: [P => P[J[s+'Heel']], P => P[J[s+'Toe']], .05] }); }
+const PART_ALIAS = { shin: 'calf', lower_leg: 'calf', 'lower leg': 'calf', upperarm: 'upper arm', arm: 'upper arm', leg: 'thigh', waist: 'belly', stomach: 'belly', back: 'chest', torso: 'chest', face: 'head', crotch: 'hips', groin: 'hips' };
+function partName(n) { n = String(n || '').toLowerCase().replace(/[_-]/g, ' ').replace(/'s\b/g, '').trim(); for (const k in PART_ALIAS) n = n.replace(new RegExp('\\b' + k + '\\b'), PART_ALIAS[k]); return PARTS[n] ? n : null; }
+function frameOf(P) {   // body directions: up the spine, front of chest, body's right
+  const upv = V3(P[J.Neck]).sub(V3(P[J.Core])).normalize(), right = V3(P[J.RightShoulder]).sub(V3(P[J.LeftShoulder])).normalize();
+  const fwd = new THREE.Vector3().crossVectors(upv, right).normalize(); return { upv, right, fwd };
+}
+const whoIdx = w => /purple|blue|2/i.test(String(w)) ? 1 : 0;
+function partPoint(P, name, at = 'middle') { const [A, B] = PARTS[name]; const t = { top: .2, middle: .5, bottom: .8, end: .9 }[at] ?? .5; const a = A(P), b = B(P); return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+function sideDir(P, name, side) {
+  const { upv, right, fwd } = frameOf(P), isL = name.startsWith('left'), isR = name.startsWith('right');
+  const outv = isL ? right.clone().negate() : right.clone();
+  let n = { front: fwd, back: fwd.clone().negate(), top: up.clone(), under: up.clone().negate(), outside: outv, inside: outv.clone().negate(),
+            left: right.clone().negate(), right: right.clone() }[side] || fwd;
+  const [A, B] = PARTS[name]; const seg = V3(B(P)).sub(V3(A(P)));
+  if (seg.length() > 1e-3 && !(isL || isR) || seg.length() > 1e-3) { seg.normalize(); n = n.clone().sub(seg.multiplyScalar(n.dot(seg))); }
+  if (n.length() < 1e-3) n = fwd.clone();
+  return n.normalize();
+}
+function describePose(fi) {
+  const F = cur.frames[fi], out = [], C = ['red', 'purple'];
+  const d0 = dist(F[0][J.Core], F[1][J.Core]);
+  out.push(`The two bellies are ${(d0 * 39.37).toFixed(0)} inches apart.`);
+  for (let p = 0; p < 2; p++) {
+    const P = F[p], Q = F[1 - p], { upv, fwd } = frameOf(P);
+    let posture = upv.y > 0.75 ? 'upright' : upv.y < -0.75 ? 'upside down (head down)' : (P[J.Core][1] < 0.45 ? (fwd.y > 0.4 ? 'lying on the back, face up' : fwd.y < -0.4 ? 'lying face down' : 'lying on the side') : (upv.y > 0 ? 'bent over / leaning' : 'tipped mostly upside down'));
+    const toQ = V3(Q[J.Core]).sub(V3(P[J.Core])); toQ.y = 0; const fh = fwd.clone(); fh.y = 0;
+    const face = (toQ.length() < .05 || fh.length() < .1) ? '' : (a => a < 45 ? 'facing the other wrestler' : a > 135 ? 'back turned to the other wrestler' : 'side-on to the other wrestler')(fh.normalize().angleTo(toQ.normalize()) * 180 / Math.PI);
+    out.push(`${C[p].toUpperCase()}: ${posture}${face ? ', ' + face : ''}, hips ${(hipMid(P)[1] * 39.37).toFixed(0)} inches off the mat.`);
+    for (const [label, j] of [['head', J.Head], ['left hand', J.LeftHand], ['right hand', J.RightHand], ['left foot', J.LeftAnkle], ['right foot', J.RightAnkle]]) {
+      let best = null, bd = 1e9;
+      for (const n in PARTS) { const [A, B] = PARTS[n]; const a = A(Q), b = B(Q), ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], L2 = ab[0]**2 + ab[1]**2 + ab[2]**2;
+        let t = L2 > 1e-9 ? ((P[j][0]-a[0])*ab[0] + (P[j][1]-a[1])*ab[1] + (P[j][2]-a[2])*ab[2]) / L2 : 0; t = Math.max(0, Math.min(1, t));
+        const dd = Math.hypot(P[j][0]-a[0]-ab[0]*t, P[j][1]-a[1]-ab[1]*t, P[j][2]-a[2]-ab[2]*t) - PARTS[n][2]; if (dd < bd) { bd = dd; best = n; } }
+      out.push(`  ${C[p]} ${label}: ${bd < 0.06 ? 'touching' : (bd * 39.37).toFixed(0) + ' inches from'} ${C[1 - p]}'s ${best}${label !== 'head' ? `, ${(P[j][1] * 39.37).toFixed(0)} inches off the mat` : ''}.`);
+    }
+  }
+  return out.join('\n');
+}
+const ACTION_HELP = `You control a 3D wrestling previz with two jointed dummies, RED and PURPLE. Body lengths are fixed and the studio keeps every body part a real length; you never give coordinates. Directions like left/right/front are always the wrestler's OWN left/right/front (as if you were them). The mat is the floor.
+Answer ONLY with JSON: {"say": "one short plain-English sentence of what you will do", "steps": [ ... ]}
+Each step is one of these (use only these, with these exact names):
+{"do":"move","who":"red|purple","dir":"toward|away|forward|back|left|right|up|down","inches":number}  - slide the whole wrestler, nothing bends
+{"do":"turn","who":"red|purple","how":"turn_left|turn_right|lean_forward|lean_back|tilt_left|tilt_right|flip_upside_down","degrees":number}  - turn the whole wrestler around their belly
+{"do":"place_on","who":"red|purple","part":"<part>","onto":"<part of the OTHER wrestler>","side":"top|front|back|left|right"}  - set the whole wrestler so their part rests on the other's part (lifts, carries, slams)
+{"do":"grab","who":"red|purple","limb":"left hand|right hand|left foot|right foot","target":"<part of the OTHER wrestler>","side":"front|back|top|under|inside|outside|left|right","at":"top|middle|bottom"}  - put a hand (or foot) on that spot; inside/outside are for arms and legs (inside = toward the middle of the body)
+{"do":"point","who":"red|purple","limb":"left arm|right arm|left leg|right leg","dir":"up|down|forward|back|out|in|toward_other"}  - aim a whole arm or leg in a direction
+{"do":"bend","who":"red|purple","joint":"left knee|right knee|left elbow|right elbow","how":"more|less","degrees":number}
+{"do":"elbow","who":"red|purple","limb":"left arm|right arm|left leg|right leg","how":"out|in"}  - swing the elbow (or knee) away from or toward the body
+{"do":"to_mat","who":"red|purple"}  - drop the whole wrestler straight down until they touch the mat
+{"do":"unstick","who":"red|purple"}  - back that wrestler out if any part went inside the other body
+<part> is one of: head, neck, chest, belly, hips, left/right shoulder, left/right upper arm, left/right forearm, left/right hand, left/right thigh, left/right calf, left/right foot.
+Keep it short: usually 1 to 8 steps. Do things in a sensible order (place the bodies first, then arms and legs, then grabs). Change ONLY what is asked; leave everything else exactly as it is.`;
+
+// ---- run the steps on pose fi (no undo here; caller makes one undo for the whole batch)
+function rotateAll(P, C, axis, ang) { const q = new THREE.Quaternion().setFromAxisAngle(axis, ang); for (let j = 0; j < 23; j++) { const v = V3(P[j]).sub(C).applyQuaternion(q).add(C); P[j] = v.toArray(); } }
+function floorFix(P) { let mn = Infinity; for (const q of P) mn = Math.min(mn, q[1]); if (mn < 0.02) for (const q of P) q[1] += 0.02 - mn; }
+function interiorAngle(P, a, m, b) { return V3(P[a]).sub(V3(P[m])).angleTo(V3(P[b]).sub(V3(P[m]))); }
+function runStep(st, fi) {
+  const p = whoIdx(st.who), P = cur.frames[fi][p], Q = cur.frames[fi][1 - p], nm = ['Red', 'Purple'][p];
+  const { upv, right, fwd } = frameOf(P), C = V3(P[J.Core]);
+  const deg = x => (+x || 0) * Math.PI / 180;
+  switch (st.do) {
+    case 'move': {
+      const k = Math.max(0, Math.min(80, +st.inches || 3)) * 0.0254;
+      let v; const h = x => { x = x.clone(); x.y = 0; return x.length() > 1e-3 ? x.normalize() : new THREE.Vector3(1, 0, 0); };
+      const toQ = h(V3(Q[J.Core]).sub(C));
+      v = { toward: toQ, away: toQ.clone().negate(), forward: h(fwd), back: h(fwd).negate(), left: h(right).negate(), right: h(right), up: up.clone(), down: up.clone().negate() }[st.dir];
+      if (!v) return `skipped (unknown direction "${st.dir}")`;
+      for (const q of P) { q[0] += v.x * k; q[1] += v.y * k; q[2] += v.z * k; } floorFix(P);
+      return `Moved ${nm} ${st.dir} ${(k / .0254).toFixed(0)} inches.`;
+    }
+    case 'turn': {
+      const how = st.how, a = how === 'flip_upside_down' ? Math.PI : deg(st.degrees || 45);
+      const tries = { turn_left: [up, V => frameOf(V).fwd.dot(right.clone().negate())], turn_right: [up, V => frameOf(V).fwd.dot(right)],
+        lean_forward: [right, V => frameOf(V).upv.dot(fwd)], lean_back: [right, V => -frameOf(V).upv.dot(fwd)],
+        tilt_left: [fwd, V => frameOf(V).upv.dot(right.clone().negate())], tilt_right: [fwd, V => frameOf(V).upv.dot(right)],
+        flip_upside_down: [right, V => -frameOf(V).upv.y] }[how];
+      if (!tries) return `skipped (unknown turn "${how}")`;
+      const A = P.map(q => q.slice()), B = P.map(q => q.slice());
+      rotateAll(A, C, tries[0], a); rotateAll(B, C, tries[0], -a);
+      const pick = tries[1](A) >= tries[1](B) ? A : B; floorFix(pick);
+      for (let j = 0; j < 23; j++) P[j] = pick[j];
+      return `Turned ${nm} (${how.replace(/_/g, ' ')}${how === 'flip_upside_down' ? '' : ' ' + Math.round(a * 180 / Math.PI) + '°'}).`;
+    }
+    case 'place_on': {
+      const mine = partName(st.part), theirs = partName(st.onto);
+      if (!mine || !theirs) return `skipped (unknown body part)`;
+      const n = sideDir(Q, theirs, st.side || 'top');
+      const T = V3(partPoint(Q, theirs)).addScaledVector(n, PARTS[theirs][2] + PARTS[mine][2]);
+      const d = T.sub(V3(partPoint(P, mine)));
+      for (const q of P) { q[0] += d.x; q[1] += d.y; q[2] += d.z; } floorFix(P);
+      return `Set ${nm}'s ${mine} on the ${st.side || 'top'} of the other's ${theirs}.`;
+    }
+    case 'grab': {
+      const lim = String(st.limb || '').toLowerCase(), side = lim.includes('left') ? 'Left' : 'Right', foot = lim.includes('foot');
+      const j = J[side + (foot ? 'Ankle' : 'Hand')], tgt = partName(st.target);
+      if (!tgt) return `skipped (unknown body part "${st.target}")`;
+      const n = sideDir(Q, tgt, st.side || 'front');
+      const T = V3(partPoint(Q, tgt, st.at)).addScaledVector(n, PARTS[tgt][2] + RJ[j] + 0.01);
+      const rest = restOf(P), was = $('optSolid').checked; $('optSolid').checked = false;
+      if (isLocked(p, j)) { $('optSolid').checked = was; return `skipped (${nm}'s ${JN[JOINTS[j]]} is locked)`; }
+      placeJoint(p, fi, j, T.toArray(), rest); $('optSolid').checked = was;
+      const got = dist(P[j], T.toArray());
+      return `${nm}'s ${lim} on the ${st.side || 'front'} of the other's ${tgt}` + (got > 0.05 ? ' (as close as it can reach)' : '') + '.';
+    }
+    case 'point': {
+      const lim = String(st.limb || '').toLowerCase(), side = lim.includes('left') ? 'Left' : 'Right', leg = lim.includes('leg');
+      const key = (leg ? 'leg' : 'arm') + side, L = LIMBS[key], R0 = V3(P[L.root]);
+      const outv = side === 'Left' ? right.clone().negate() : right.clone();
+      const v = { up: up.clone(), down: up.clone().negate(), forward: fwd, back: fwd.clone().negate(), out: outv, in: outv.clone().negate(),
+                  toward_other: V3(Q[J.Core]).sub(R0).normalize() }[st.dir];
+      if (!v) return `skipped (unknown direction "${st.dir}")`;
+      const reach = leg ? .86 : .55, rest = restOf(P);
+      placeJoint(p, fi, L.end, R0.clone().addScaledVector(v.normalize(), reach * .97).toArray(), rest);
+      return `Pointed ${nm}'s ${lim} ${st.dir.replace('_', ' ')}.`;
+    }
+    case 'bend': {
+      const jn = String(st.joint || '').toLowerCase(), side = jn.includes('left') ? 'Left' : 'Right', knee = jn.includes('knee');
+      const L = LIMBS[(knee ? 'leg' : 'arm') + side], m = L.mid, below = L.chain.slice(1);
+      const Mv = V3(P[m]); let axis = V3(P[L.root]).sub(Mv).cross(V3(P[L.end]).sub(Mv));
+      if (axis.length() < 1e-4) axis = right.clone(); axis.normalize();
+      const a = deg(st.degrees || 30), before = interiorAngle(P, L.root, m, L.end);
+      const tryRot = s => { const T = P.map(q => q.slice()); const qq = new THREE.Quaternion().setFromAxisAngle(axis, s * a);
+        for (const j of below) T[j] = V3(T[j]).sub(Mv).applyQuaternion(qq).add(Mv).toArray(); return T; };
+      const A = tryRot(1), B = tryRot(-1), angA = interiorAngle(A, L.root, m, L.end), angB = interiorAngle(B, L.root, m, L.end);
+      const more = st.how !== 'less'; let pick = more ? (angA < angB ? A : B) : (angA > angB ? A : B);
+      const after = interiorAngle(pick, L.root, m, L.end);
+      if (after < 25 * Math.PI / 180) return `skipped (the ${knee ? 'knee' : 'elbow'} can't bend more)`;
+      for (const j of below) P[j] = pick[j]; floorFix(P);
+      return `${more ? 'Bent' : 'Straightened'} ${nm}'s ${jn} (${Math.round(before * 180 / Math.PI)}° → ${Math.round(after * 180 / Math.PI)}°).`;
+    }
+    case 'elbow': {
+      const lim = String(st.limb || '').toLowerCase(), side = lim.includes('left') ? 'Left' : 'Right', leg = lim.includes('leg');
+      const L = LIMBS[(leg ? 'leg' : 'arm') + side], S = V3(P[L.root]), W = V3(P[L.end]), M = V3(P[L.mid]);
+      const axis = W.clone().sub(S).normalize(); const off = M.clone().sub(S); off.sub(axis.clone().multiplyScalar(off.dot(axis)));
+      if (off.length() < 0.04) return `skipped (the ${leg ? 'leg' : 'arm'} is straight — bend it first)`;
+      const A = leg ? V3(hipMid(P)) : C, Bp = leg ? C : V3(P[J.Neck]);
+      const lineDist = X => { const ab = Bp.clone().sub(A), t = X.clone().sub(A).dot(ab) / ab.lengthSq(); return X.distanceTo(A.clone().addScaledVector(ab, t)); };
+      const rot = ang => M.clone().sub(S).applyAxisAngle(axis, ang).add(S);
+      const a1 = rot(0.4), b1 = rot(-0.4); P[L.mid] = ((lineDist(a1) > lineDist(b1)) === (st.how !== 'in') ? a1 : b1).toArray();
+      return `Swung ${nm}'s ${leg ? 'knee' : 'elbow'} ${st.how === 'in' ? 'in' : 'out'}.`;
+    }
+    case 'to_mat': { let mn = Infinity; for (const q of P) mn = Math.min(mn, q[1]); const d = mn - 0.02; for (const q of P) q[1] -= d; return `Dropped ${nm} down to the mat.`; }
+    case 'unstick': { const r = separate(p, fi); return r.d < 0.01 && !r.n ? `${nm} was not inside the other body.` : `Backed ${nm} out of the other body.`; }
+  }
+  return `skipped (unknown step "${st.do}")`;
+}
+const stepWords = st => {
+  const w = { red: 'Red', purple: 'Purple' }[String(st.who).toLowerCase()] || st.who;
+  switch (st.do) {
+    case 'move': return `Move ${w} ${st.dir} ${st.inches || 3} inches`;
+    case 'turn': return `Turn ${w}: ${String(st.how).replace(/_/g, ' ')}${st.how === 'flip_upside_down' ? '' : ' ' + (st.degrees || 45) + '°'}`;
+    case 'place_on': return `Set ${w}'s ${st.part} on the ${st.side || 'top'} of the other's ${st.onto}`;
+    case 'grab': return `${w}'s ${st.limb} goes to the ${st.side || 'front'} of the other's ${st.target}${st.at ? ' (' + st.at + ')' : ''}`;
+    case 'point': return `Point ${w}'s ${st.limb} ${String(st.dir).replace('_', ' ')}`;
+    case 'bend': return `${st.how === 'less' ? 'Straighten' : 'Bend'} ${w}'s ${st.joint} ${st.degrees || 30}°`;
+    case 'elbow': return `Swing ${w}'s ${String(st.limb).includes('leg') ? 'knee' : 'elbow'} ${st.how}`;
+    case 'to_mat': return `Drop ${w} down to the mat`;
+    case 'unstick': return `Back ${w} out if inside the other body`;
+  }
+  return `(unknown step: ${st.do})`;
+};
+
+// ================================================================ chat box in Fix a move
+let chatPending = null;
+$('btnChat').onclick = async () => {
+  const text = $('chatIn').value.trim();
+  if (!text) { $('chatMsg').textContent = 'Type what you want changed first.'; return; }
+  $('chatPlan').classList.add('hidden2'); $('chatMsg').textContent = ''; chatPending = null;
+  setPlaying(false); const fi = poseHere(); applyTime();
+  const t0 = performance.now(); $('chatBusy').classList.remove('hidden2'); $('btnChat').disabled = true;
+  const tick = setInterval(() => { $('chatBusy').textContent = `Asking Gemini… ${((performance.now() - t0) / 1000).toFixed(0)}s`; }, 250);
+  try {
+    const parts = [{ text: `What I want changed at this moment (${time.toFixed(2)}s):\n${text}\n\nThe pose right now:\n${describePose(fi)}` }];
+    const img = frameJPEG(vid && vid.src ? vid : null);
+    if (img) { parts.push({ text: 'This is my reference clip at this same moment (red/purple may not be wearing those colors in the clip):' }); parts.push({ inline_data: { mime_type: 'image/jpeg', data: img } }); }
+    const r = await askGemini(parts, ACTION_HELP, { onNote: n => { $('chatMsg').textContent = n; } });
+    const steps = Array.isArray(r.data.steps) ? r.data.steps : [];
+    if (!steps.length) { $('chatMsg').textContent = (r.data.say || 'Gemini did not suggest any change.') + ' Try saying it another way.'; return; }
+    chatPending = { steps, time };
+    $('chatSteps').innerHTML = steps.map(s => `<li>${stepWords(s)}</li>`).join('');
+    $('chatPlan').classList.remove('hidden2');
+    $('chatMsg').textContent = (r.data.say ? r.data.say + ' ' : '') + `(used the ${r.used} key)`;
+  } catch (err) { $('chatMsg').innerHTML = `<span class="text-red-300"><b>${err instanceof GemError ? err.message : 'Something went wrong: ' + err.message}</b></span>`; }
+  finally { clearInterval(tick); $('chatBusy').classList.add('hidden2'); $('btnChat').disabled = false; }
+};
+$('btnChatNo').onclick = () => { chatPending = null; $('chatPlan').classList.add('hidden2'); $('chatMsg').textContent = 'Cancelled. Nothing changed.'; };
+$('btnChatDo').onclick = () => {
+  if (!chatPending) return;
+  time = chatPending.time; const results = [];
+  editHere(fi => { for (const st of chatPending.steps) { try { results.push(runStep(st, fi)); } catch (e) { results.push('skipped (' + e.message + ')'); } }
+    if ($('optSolid').checked) for (const p of [0, 1]) backOut(p, fi); });
+  chatPending = null; $('chatPlan').classList.add('hidden2');
+  $('chatMsg').innerHTML = '<b class="text-green-300">Done.</b> ' + results.join(' ') + ' <br><span class="text-zinc-400">Not right? Press Undo.</span>';
+};
+
+// ================================================================ tab 5: read the clip with Gemini, then build the poses
+let readStop = false, readRange = { start: 0, end: 0 }, readURL = null, readFile = null, readBeats = null;
 const rv = $('readVid');
 $('btnReadClip').onclick = () => $('readIn').click();
 $('readIn').addEventListener('change', e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (readURL) URL.revokeObjectURL(readURL);
-  readURL = URL.createObjectURL(f); rv.src = readURL; rv.dataset.name = f.name.replace(/\.[^.]+$/, '');
-  rv.classList.remove('hidden2'); $('readMsg').textContent = ''; $('readNext').classList.add('hidden2');
+  readFile = f; readURL = URL.createObjectURL(f); rv.src = readURL; rv.dataset.name = f.name.replace(/\.[^.]+$/, '');
+  rv.classList.remove('hidden2'); $('readMsg').textContent = ''; $('readNext').classList.add('hidden2'); $('readTimeline').classList.add('hidden2');
   rv.onloadedmetadata = () => { readRange = { start: 0, end: rv.duration }; showRange(); $('readPart').classList.remove('hidden2'); };
   rv.onerror = () => { $('readMsg').innerHTML = '<span class="text-red-300"><b>This video will not play in the browser.</b><br>Try an .mp4 or .webm file.</span>'; };
 });
-function showRange() {
-  const len = readRange.end - readRange.start;
-  $('readRange').textContent = `From ${readRange.start.toFixed(2)}s to ${readRange.end.toFixed(2)}s (${len.toFixed(2)} seconds)`;
-}
+function showRange() { const len = readRange.end - readRange.start; $('readRange').textContent = `From ${readRange.start.toFixed(2)}s to ${readRange.end.toFixed(2)}s (${len.toFixed(2)} seconds)`; }
 $('btnSetStart').onclick = () => { readRange.start = Math.min(rv.currentTime, readRange.end - 0.2); showRange(); };
 $('btnSetEnd').onclick = () => { readRange.end = Math.max(rv.currentTime, readRange.start + 0.2); showRange(); };
 $('btnReadStop').onclick = () => { readStop = true; };
+const seekTo = t => new Promise(res => { const done = () => { rv.removeEventListener('seeked', done); res(); }; rv.addEventListener('seeked', done); rv.currentTime = Math.min(t, (rv.duration || t) - 0.01); });
+function busy(on, text) { $('readBusy').classList.toggle('hidden2', !on); $('readPart').classList.toggle('hidden2', on); if (text !== undefined) $('readProg').textContent = text; }
 
-let landmarker2 = null;
-async function getLandmarker() {
-  if (landmarker) return landmarker;
-  const vision = await import(MP.bundle);
-  const files = await vision.FilesetResolver.forVisionTasks(MP.wasm);
-  const opts = (d, mode, n) => ({ baseOptions: { modelAssetPath: MP.model, delegate: d }, runningMode: mode, numPoses: n,
-    outputSegmentationMasks: mode === 'VIDEO', minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });
-  const make = async (mode, n) => { try { return await vision.PoseLandmarker.createFromOptions(files, opts('GPU', mode, n)); }
-                                    catch { return await vision.PoseLandmarker.createFromOptions(files, opts('CPU', mode, n)); } };
-  landmarker = await make('VIDEO', 2);
-  landmarker2 = await make('IMAGE', 1);   // second look, with the first person painted out
-  return landmarker;
-}
-// when only one wrestler is found: paint that person out of the picture and look again for the other one
-const readCan = document.createElement('canvas'), readCtx = readCan.getContext('2d', { willReadFrequently: true });
-function secondLook(r) {
-  const m = r.segmentationMasks && r.segmentationMasks[0]; if (!m || !landmarker2) return null;
-  const W = m.width, H = m.height; readCan.width = W; readCan.height = H;
-  readCtx.drawImage(rv, 0, 0, W, H);
-  const img = readCtx.getImageData(0, 0, W, H), px = img.data, mk = m.getAsFloat32Array();
-  // grow the painted area a little so edges of the first person do not get found again
-  const grow = new Uint8Array(W * H), R = Math.max(2, Math.round(W / 120));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mk[y * W + x] > 0.35)
-    for (let dy = -R; dy <= R; dy += R) for (let dx = -R; dx <= R; dx += R) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W) grow[yy * W + xx] = 1; }
-  for (let i = 0; i < W * H; i++) if (grow[i]) { px[i*4] = px[i*4+1] = px[i*4+2] = 110; }
-  readCtx.putImageData(img, 0, 0);
-  let r2; try { r2 = landmarker2.detect(readCan); } catch { return null; }
-  if (!r2.landmarks || !r2.landmarks.length) return null;
-  const a = r.landmarks[0], b = r2.landmarks[0];
-  const hip = q => [(q[23].x + q[24].x) / 2, (q[23].y + q[24].y) / 2];
-  const ha = hip(a), hb = hip(b);
-  if (Math.hypot(ha[0] - hb[0], ha[1] - hb[1]) < 0.03) return null;   // same person found again
-  return { img: b, world: r2.worldLandmarks[0] };
-}
-const seekTo = t => new Promise(res => { const done = () => { rv.removeEventListener('seeked', done); res(); }; rv.addEventListener('seeked', done); rv.currentTime = t; });
-
-// MediaPipe's 33 points -> our 23 joints, with fixed body part lengths
-const LEN = { hip: 0.115, core: 0.244, neckUp: 0.06, coreNeck: 0.385, sh: 0.165, head: 0.166, upper: 0.29, fore: 0.26, hand: 0.08,
-              thigh: 0.43, shin: 0.43, heel: 0.09, toe: 0.2 };
-const vsub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], vadd = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
-const vmul = (a, k) => [a[0]*k, a[1]*k, a[2]*k], vmid = (a, b) => [(a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2];
-const vnorm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
-const toward = (from, a, b, len) => vadd(from, vmul(vnorm(vsub(b, a)), len));
-function buildBody(w, hipPos) {   // w: 33 points in meters (y up), hipPos: where the hips go in the ring
-  const shift = vsub(hipPos, vmid(w[23], w[24])); const P = w.map(p => vadd(p, shift));
-  const hipMid = vmid(P[23], P[24]), shMid = vmid(P[11], P[12]);
-  const upv = vnorm(vsub(shMid, hipMid));
-  const out = new Array(23);
-  const hipDir = vnorm(vsub(P[23], P[24]));
-  out[J.LeftHip] = vadd(hipMid, vmul(hipDir, LEN.hip)); out[J.RightHip] = vadd(hipMid, vmul(hipDir, -LEN.hip));
-  out[J.Core] = vadd(hipMid, vmul(upv, LEN.core));
-  const neckRaw = vadd(shMid, vmul(upv, LEN.neckUp));
-  out[J.Neck] = toward(out[J.Core], out[J.Core], neckRaw, LEN.coreNeck);
-  const shDir = vnorm(vsub(P[11], P[12]));
-  const shBase = vadd(out[J.Neck], vmul(upv, -LEN.neckUp));
-  out[J.LeftShoulder] = vadd(shBase, vmul(shDir, LEN.sh)); out[J.RightShoulder] = vadd(shBase, vmul(shDir, -LEN.sh));
-  out[J.Head] = toward(out[J.Neck], neckRaw, vmid(P[7], P[8]), LEN.head);
-  for (const [s, sh, el, wr, pk, ix, hp, kn, an, he, ft] of [['Left', 11, 13, 15, 17, 19, 23, 25, 27, 29, 31], ['Right', 12, 14, 16, 18, 20, 24, 26, 28, 30, 32]]) {
-    out[J[s+'Elbow']] = toward(out[J[s+'Shoulder']], P[sh], P[el], LEN.upper);
-    out[J[s+'Wrist']] = toward(out[J[s+'Elbow']], P[el], P[wr], LEN.fore);
-    const fing = vmid(P[pk], P[ix]);
-    out[J[s+'Hand']] = toward(out[J[s+'Wrist']], P[wr], fing, LEN.hand);
-    out[J[s+'Fingers']] = toward(out[J[s+'Hand']], P[wr], fing, LEN.hand);
-    out[J[s+'Knee']] = toward(out[J[s+'Hip']], P[hp], P[kn], LEN.thigh);
-    out[J[s+'Ankle']] = toward(out[J[s+'Knee']], P[kn], P[an], LEN.shin);
-    out[J[s+'Heel']] = toward(out[J[s+'Ankle']], P[an], P[he], LEN.heel);
-    out[J[s+'Toe']] = toward(out[J[s+'Ankle']], P[an], P[ft], LEN.toe);
-  }
-  return out;
-}
-
+const READ_SYS = `You are a pro wrestling expert watching a short clip to help rebuild the action with two 3D dummies, RED and PURPLE.
+Watch carefully, moment by moment. Answer ONLY with JSON:
+{"move_name": "name of the move or sequence", "red_is": "short description of who RED is in the clip", "purple_is": "short description of who PURPLE is",
+ "beats": [ {"t": seconds from the start of the video file, "what": "one plain sentence of what happens at this moment",
+   "red": "RED's whole body at this moment: upright/bent/upside down/lying, facing which way, where each arm and leg is", 
+   "purple": "same for PURPLE", "contact": "exactly which body part touches which (use left/right from that wrestler's OWN point of view)"} ]}
+Give a beat for the start, the end, and every moment the bodies clearly change (usually 6 to 14 beats, never more than 20). Times must go up.
+Be exact about left vs right from each wrestler's own point of view, about inside vs outside of arms and legs, and about who is on top. If you can't see something, say so instead of guessing.`;
 $('btnReadGo').onclick = async () => {
-  if (!rv.src) return;
-  const rate = +$('readRate').value, step = 1 / rate;
-  const tList = []; for (let t = readRange.start; t <= readRange.end + 1e-6; t += step) tList.push(+t.toFixed(4));
-  if (tList.length < 2) { $('readMsg').innerHTML = '<span class="text-red-300">The part you picked is too short. Pick at least half a second.</span>'; return; }
-  readStop = false; $('readBusy').classList.remove('hidden2'); $('readPart').classList.add('hidden2'); $('readNext').classList.add('hidden2'); $('readMsg').textContent = '';
-  const t0 = performance.now(); const timer = () => ((performance.now() - t0) / 1000).toFixed(0) + 's';
-  $('readProg').textContent = 'Getting the body reader ready… (first time takes a little longer)';
-  let lm;
-  try { lm = await getLandmarker(); }
-  catch (err) { $('readBusy').classList.add('hidden2'); $('readPart').classList.remove('hidden2');
-    $('readMsg').innerHTML = `<span class="text-red-300"><b>Could not start the body reader.</b><br>It needs the internet the first time. (${err.message || err})</span>`; return; }
-  rv.pause();
-  const raw = [];   // per frame: list of { img:[33], world:[33], vis }
-  for (let i = 0; i < tList.length; i++) {
-    if (readStop) break;
-    $('readProg').textContent = `Reading pose ${i + 1} of ${tList.length}…  ${timer()}`;
-    $('readBar').style.width = ((i + 1) / tList.length * 100) + '%';
-    await seekTo(tList[i]);
-    let r; try { r = lm.detectForVideo(rv, Math.round(tList[i] * 1000) + 1 + i); } catch (err) { r = { landmarks: [], worldLandmarks: [] }; }
-    const found = (r.landmarks || []).map((im, k) => ({ img: im, world: r.worldLandmarks[k] }));
-    if (found.length === 1) { const o = secondLook(r); if (o) found.push(o); }
-    if (r.segmentationMasks) r.segmentationMasks.forEach(m => m.close && m.close());
-    for (const d of found) d.vis = [11,12,13,14,15,16,23,24,25,26,27,28].reduce((a, q) => a + (d.img[q].visibility ?? 1), 0) / 12;
-    raw.push(found);
-  }
-  $('readBusy').classList.add('hidden2'); $('readPart').classList.remove('hidden2');
-  if (readStop || raw.length < 2) { $('readMsg').innerHTML = '<span class="text-orange-300">Stopped. Nothing was changed.</span>'; return; }
-  window.__readRaw = raw.map(f => f.length);
-  const aspect = rv.videoWidth / rv.videoHeight;
-  // who is who: start from the first frame that has two people, then follow each by where their hips are
-  const hipImg = d => [(d.img[23].x + d.img[24].x) / 2 * aspect, (d.img[23].y + d.img[24].y) / 2];
-  const first = raw.findIndex(f => f.length >= 2);
-  if (first < 0) { $('readMsg').innerHTML = '<span class="text-red-300"><b>It could not find two people in this part of the clip.</b><br>Try a part where both wrestlers are clearly in view.</span>'; return; }
-  let last = raw[first].slice(0, 2).sort((a, b) => hipImg(a)[0] - hipImg(b)[0]).map(hipImg);
-  if ($('readRed').value === 'right') last.reverse();
-  const tracks = [[], []];   // tracks[p][frame] = detection or null
-  for (let i = 0; i < raw.length; i++) {
-    const f = raw[i].slice(0, 2); let a = [null, null];
-    if (f.length === 2) {
-      const d = (x, y) => Math.hypot(x[0]-y[0], x[1]-y[1]);
-      const keep = d(hipImg(f[0]), last[0]) + d(hipImg(f[1]), last[1]), swap = d(hipImg(f[0]), last[1]) + d(hipImg(f[1]), last[0]);
-      a = keep <= swap ? [f[0], f[1]] : [f[1], f[0]];
-    } else if (f.length === 1) {
-      const h = hipImg(f[0]);
-      a = Math.hypot(h[0]-last[0][0], h[1]-last[0][1]) <= Math.hypot(h[0]-last[1][0], h[1]-last[1][1]) ? [f[0], null] : [null, f[0]];
+  if (!readFile) return;
+  const len = readRange.end - readRange.start;
+  if (len < 0.4) { $('readMsg').innerHTML = '<span class="text-red-300">The part you picked is too short. Pick at least half a second.</span>'; return; }
+  if (readFile.size > 15e6) { $('readMsg').innerHTML = '<span class="text-red-300"><b>This clip file is too big to send (over 15 MB).</b><br>Cut out just the move first (a few seconds), then choose that file.</span>'; return; }
+  readStop = false; $('readMsg').textContent = ''; $('readTimeline').classList.add('hidden2'); $('readNext').classList.add('hidden2');
+  const t0 = performance.now(); busy(true, 'Sending your clip to Gemini…'); $('readBar').style.width = '30%';
+  const tick = setInterval(() => { if (!$('readBusy').classList.contains('hidden2')) $('readProg').textContent = `Gemini is watching your clip… ${((performance.now() - t0) / 1000).toFixed(0)}s`; }, 250);
+  try {
+    const data = b64(await readFile.arrayBuffer());
+    const mime = readFile.type || 'video/mp4';
+    const parts = [
+      { inline_data: { mime_type: mime, data }, video_metadata: { start_offset: readRange.start.toFixed(2) + 's', end_offset: readRange.end.toFixed(2) + 's', fps: Math.min(10, Math.max(4, Math.round(40 / len))) } },
+      { text: `Watch the part from ${readRange.start.toFixed(2)}s to ${readRange.end.toFixed(2)}s. RED is the person on the ${$('readRed').value.toUpperCase()} side of the picture at ${readRange.start.toFixed(2)}s; PURPLE is the other person. Give the timeline.` }];
+    const r = await askGemini(parts, READ_SYS, { onNote: n => { $('readMsg').textContent = n; } });
+    if (readStop) { $('readMsg').innerHTML = '<span class="text-orange-300">Stopped. Nothing was changed.</span>'; return; }
+    const beats = (r.data.beats || []).filter(b => isFinite(+b.t)).map(b => ({ ...b, t: Math.max(readRange.start, Math.min(readRange.end, +b.t)) })).sort((a, b) => a.t - b.t);
+    if (beats.length < 2) { $('readMsg').innerHTML = '<span class="text-red-300"><b>Gemini did not give a usable timeline.</b> Try again, or pick a clearer part of the clip.</span>'; return; }
+    readBeats = { name: r.data.move_name || rv.dataset.name || 'my clip', red_is: r.data.red_is || '', purple_is: r.data.purple_is || '', beats };
+    $('readBeats').innerHTML = `<div class="text-[15px]"><b>${readBeats.name}</b><br><span class="text-red-300">Red:</span> ${readBeats.red_is}<br><span class="text-purple-300">Purple:</span> ${readBeats.purple_is}</div>` +
+      beats.map((b, i) => `<div data-b="${i}" class="cursor-pointer rounded-lg bg-zinc-900 border border-zinc-700 p-2.5 text-[15px] hover:border-purple-500"><b class="text-yellow-300">${b.t.toFixed(2)}s</b> — ${b.what || ''}</div>`).join('');
+    $('readBeats').querySelectorAll('[data-b]').forEach(el => el.onclick = () => { rv.pause(); rv.currentTime = beats[+el.dataset.b].t; });
+    $('readTimeline').classList.remove('hidden2');
+    $('readMsg').innerHTML = `<span class="text-green-300"><b>Done in ${((performance.now() - t0) / 1000).toFixed(0)}s.</b></span> <span class="text-zinc-400">(used the ${r.used} key)</span><br>Read the lines below. If they look right, press "Build the move from this".`;
+  } catch (err) { $('readMsg').innerHTML = `<span class="text-red-300"><b>${err instanceof GemError ? err.message : 'Something went wrong: ' + err.message}</b></span>`; }
+  finally { clearInterval(tick); busy(false); $('readBar').style.width = '0%'; }
+};
+
+// two dummies standing a step apart, facing each other (red on the left)
+function standingPair() {
+  const one = (x, face) => {   // face = +1 looks toward +x
+    const P = [], s = (n, v) => { P[J[n]] = v; };
+    for (const [side, z] of [['Left', -0.115], ['Right', 0.115]]) {
+      const zz = z * face;  // body right is +z when facing +x
+      s(side + 'Hip', [0, .96, zz]); s(side + 'Knee', [0, .53, zz]); s(side + 'Ankle', [0, .10, zz]); s(side + 'Heel', [-.06, .03, zz]); s(side + 'Toe', [.16, .02, zz]);
+      const sz = (side === 'Left' ? -0.165 : 0.165) * face;
+      s(side + 'Shoulder', [0, 1.525, sz]); s(side + 'Elbow', [0, 1.235, sz * 1.15]); s(side + 'Wrist', [.02, .975, sz * 1.15]); s(side + 'Hand', [.03, .895, sz * 1.15]); s(side + 'Fingers', [.04, .815, sz * 1.15]);
     }
-    for (let p = 0; p < 2; p++) { tracks[p].push(a[p]); if (a[p]) last[p] = hipImg(a[p]); }
-  }
-  // size and floor: meters per screen-height unit, and where the mat is on screen
-  const scales = [], feet = [];
-  for (const tr of tracks) for (const d of tr) if (d) {
-    const wy = q => -d.world[q].y, iy = q => d.img[q].y;
-    const wSpan = Math.max(...[0, 27, 28].map(wy)) - Math.min(...[0, 27, 28].map(wy));
-    const iSpan = Math.max(...[0, 27, 28].map(iy)) - Math.min(...[0, 27, 28].map(iy));
-    if (iSpan > 0.05 && wSpan > 0.3) scales.push(wSpan / iSpan);
-    feet.push(Math.max(d.img[29].y, d.img[30].y, d.img[31].y, d.img[32].y));
-  }
-  const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
-  const mpu = med(scales) || 2.0;
-  const floorY = feet.length ? feet.slice().sort((x, y) => x - y)[Math.floor(feet.length * 0.9)] : 0.95;
-  let cx = 0, cn = 0; for (const tr of tracks) for (const d of tr) if (d) { cx += hipImg(d)[0]; cn++; } cx /= cn;
-  // raw 3D points per person per frame (meters, y up), placed in the ring
-  const pts = tracks.map(tr => tr.map(d => {
-    if (!d) return null;
-    const w = d.world.map(q => [q.x, -q.y, -q.z]);
-    const h = hipImg(d);
-    const hipH = Math.max(0.15, (floorY - h[1]) * mpu);
-    return { w, hip: [(h[0] - cx) * mpu, hipH, 0], vis: d.vis };
-  }));
-  // fill frames where someone was not found, by blending the nearest good frames
-  const unsure = raw.map(() => false);
-  for (let p = 0; p < 2; p++) {
-    const tr = pts[p];
-    for (let i = 0; i < tr.length; i++) {
-      if (tr[i] && tr[i].vis >= 0.5) continue;
-      unsure[i] = true;
-      if (tr[i]) continue;
-      let a = i - 1; while (a >= 0 && !tracks[p][a]) a--;
-      let b = i + 1; while (b < tr.length && !tracks[p][b]) b++;
-      const A = a >= 0 ? pts[p][a] : null, B = b < tr.length ? pts[p][b] : null;
-      if (!A && !B) continue;
-      if (!A || !B) { tr[i] = JSON.parse(JSON.stringify(A || B)); continue; }
-      const u = (i - a) / (b - a), mix = (x, y) => x.map((v, k) => v + (y[k] - v) * u);
-      tr[i] = { w: A.w.map((q, k) => mix(q, B.w[k])), hip: mix(A.hip, B.hip), vis: 0 };
+    s('Core', [0, 1.204, 0]); s('Neck', [0, 1.585, 0]); s('Head', [.01, 1.75, 0]);
+    return P.map(q => [x + q[0] * face, q[1], q[2]]);
+  };
+  return [one(-0.45, 1), one(0.45, -1)];
+}
+$('btnBuild').onclick = async () => {
+  if (!readBeats) return;
+  readStop = false; $('readMsg').textContent = ''; $('readNext').classList.add('hidden2');
+  const beats = readBeats.beats, t0 = performance.now(), b0 = beats[0].t;
+  setMove({ name: readBeats.name + ' (from video)', src: 'mine', idx: -1, m: null, frames: [standingPair()], times: [0],
+            unsure: [true], clipRange: { start: b0, end: beats[beats.length - 1].t }, timeline: readBeats });
+  setPlaying(false);
+  busy(true); const notes = [];
+  try {
+    for (let i = 0; i < beats.length; i++) {
+      if (readStop) break;
+      $('readProg').textContent = `Building pose ${i + 1} of ${beats.length}…  ${((performance.now() - t0) / 1000).toFixed(0)}s`;
+      $('readBar').style.width = ((i + 0.5) / beats.length * 100) + '%';
+      const bt = beats[i], tt = +(bt.t - b0).toFixed(3);
+      if (i > 0) { cur.frames.push(clonePose(cur.frames[cur.frames.length - 1])); cur.times.push(Math.max(tt, cur.times[cur.times.length - 1] + 0.05)); cur.unsure.push(true); }
+      const fi = cur.frames.length - 1;
+      await seekTo(bt.t);
+      const img = frameJPEG(rv);
+      const parts = [{ text: `The move: ${readBeats.name}. RED in the clip is ${readBeats.red_is}; PURPLE is ${readBeats.purple_is}.\nMake the dummies match this moment (${bt.t.toFixed(2)}s):\n${bt.what || ''}\nRED: ${bt.red || ''}\nPURPLE: ${bt.purple || ''}\nContact: ${bt.contact || ''}\n\nThe dummies right now:\n${describePose(fi)}` }];
+      if (img) { parts.push({ text: 'The clip at this moment:' }); parts.push({ inline_data: { mime_type: 'image/jpeg', data: img } }); }
+      const r = await askGemini(parts, ACTION_HELP + '\nYou may use up to 14 steps for this.', { onNote: n => { $('readMsg').textContent = n; } });
+      for (const st of (r.data.steps || []).slice(0, 14)) { try { runStep(st, fi); } catch (e) {} }
+      if ($('optSolid').checked) for (const p of [0, 1]) backOut(p, fi);
+      recalcDur(); time = cur.times[fi]; applyTime();
     }
-  }
-  if (pts.some(tr => tr.some(x => !x))) { $('readMsg').innerHTML = '<span class="text-red-300"><b>One of the wrestlers was never found.</b><br>Try a part where both are clearly in view.</span>'; return; }
-  // light smoothing over time to take out jitter
-  const sm = (arr, get, set) => { const v = arr.map(get); for (let i = 1; i < arr.length - 1; i++) set(arr[i], v[i].map((q, k) => Array.isArray(q) ? q.map((c, m) => (v[i-1][k][m] + 2*c + v[i+1][k][m]) / 4) : (v[i-1][k] + 2*q + v[i+1][k]) / 4)); };
-  for (let p = 0; p < 2; p++) { sm(pts[p], x => x.w, (x, v) => x.w = v); sm(pts[p], x => x.hip, (x, v) => x.hip = v); }
-  const frames = raw.map((_, i) => [0, 1].map(p => buildBody(pts[p][i].w, pts[p][i].hip)));
-  // nothing below the mat
-  for (const f of frames) for (const pl of f) { let mn = Math.min(...pl.map(q => q[1])); if (mn < 0.03) for (const q of pl) q[1] += 0.03 - mn; }
-  const times = tList.slice(0, raw.length).map(t => +(t - tList[0]).toFixed(4));
-  const nUn = unsure.filter(Boolean).length;
-  setMove({ name: (rv.dataset.name || 'my clip') + ' (from video)', src: 'mine', idx: -1, m: null, frames, times, unsure,
-            clipRange: { start: tList[0], end: tList[raw.length - 1] } });
-  // put the same clip in the "My clip" box of Fix a move
+  } catch (err) { notes.push(err instanceof GemError ? err.message : 'Something went wrong: ' + err.message); }
+  finally { busy(false); $('readBar').style.width = '0%'; }
+  if (cur.frames.length > 1) { recalcDur(); drawTicks(); }
+  cur.orig = { frames: cur.frames.map(clonePose), times: cur.times.slice() };   // Reset goes back to what Gemini built
   vid.src = readURL; vid.classList.remove('hidden2'); $('clipStretchRow').classList.remove('hidden2');
   $('clipHelp').textContent = 'Click the clip to make it bigger. It follows the timeline.';
   vid.onloadedmetadata = () => { vid.pause(); syncClip(true); };
-  $('readMsg').innerHTML = `<span class="text-green-300"><b>Done! ${frames.length} poses in ${timer()}.</b></span><br>` +
-    (nUn ? `<span class="text-orange-300">${nUn} pose${nUn > 1 ? 's were' : ' was'} hard to read (orange marks under the timeline). Check those first in "Fix a move".</span>`
-         : '<span class="text-zinc-300">Every pose read clearly.</span>');
-  $('readNext').classList.remove('hidden2');
-  setPlaying(true);
+  $('readMsg').innerHTML = (notes.length ? `<span class="text-red-300"><b>${notes[0]}</b></span><br>` : '') +
+    `<span class="text-green-300"><b>Built ${cur.frames.length} poses in ${((performance.now() - t0) / 1000).toFixed(0)}s.</b></span><br>` +
+    '<span class="text-orange-300">Every pose is marked orange: Gemini built it, so check each one in "Fix a move". When you fix a pose, its mark turns normal.</span>';
+  $('readNext').classList.remove('hidden2'); time = 0; applyTime(); setPlaying(true);
 };
 
 // ================================================================ tab 4: record a video
