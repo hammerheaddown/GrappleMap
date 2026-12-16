@@ -28,6 +28,7 @@
   .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:#3f3f46; color:#d4d4d8; margin-right:4px; white-space:nowrap; }
   .lbl { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#a1a1aa; }
   .sect { border-top:1px solid #3f3f46; padding-top:10px; }
+  #pFix > *, #fixSide > *, #pRead > * { flex-shrink:0; }
   .chk { display:flex; align-items:center; gap:8px; font-size:15px; color:#e4e4e7; cursor:pointer; }
   .chk input { width:18px; height:18px; }
   .scroll::-webkit-scrollbar { width:8px; } .scroll::-webkit-scrollbar-thumb { background:#52525b; border-radius:8px; }
@@ -92,7 +93,7 @@
 <div id="pFix" class="glass rounded-2xl p-4 shadow-2xl flex flex-col gap-3 scroll overflow-y-auto min-h-0 flex-1">
   <div class="text-xl font-extrabold">Fix a move</div>
   <div class="text-[15px] text-zinc-300">Fixing: <b id="fixName" class="text-white">—</b></div>
-  <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. Drag the belly to move the whole wrestler. Drag empty space to turn the camera. <b>Double-click empty space (or press Esc) to let go of a joint.</b></div>
+  <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. A hand moves as one piece (wrist, hand and fingers together), and so does a foot. <b>Right-click</b> a joint to move just that small piece (wrist, fingers, heel, toes). Drag the belly to move the whole wrestler. Drag empty space to turn the camera. <b>Double-click empty space (or press Esc) to let go of a joint.</b></div>
   <div class="sect flex flex-col gap-2">
     <div class="lbl">Tell it what to change (Gemini)</div>
     <textarea id="chatIn" rows="3" class="w-full rounded-xl bg-zinc-900 border border-zinc-700 p-2.5 text-[15px] outline-none focus:border-purple-500" placeholder="Example: put purple's right arm around the outside of red's left leg, hand on the inside of his calf"></textarea>
@@ -210,6 +211,16 @@
     <label class="chk"><input id="optPasteOne" type="checkbox"> Paste only the picked wrestler</label>
     <button id="btnDelPose" class="btn">🗑 Remove this pose</button>
     <div class="text-[13px] text-zinc-400">Click a yellow mark under the timeline to jump to that pose. Drag a mark to make a part faster or slower. Press Delete to remove the pose you are on.<br>Tip: changing the dummies between two marks adds a new pose there.</div>
+  </div>
+  <div class="sect flex flex-col gap-2">
+    <div class="lbl">Put in a move from the list</div>
+    <div class="text-[13px] text-zinc-400">Click the yellow mark where it should start. Find the move, pick where it ends, then press "Put it in". It lines the move up with where your wrestlers are, and picks who does it.</div>
+    <input id="libSearch" placeholder="Type a move, like: double leg" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px] outline-none focus:border-purple-500" />
+    <select id="libPick" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px]"></select>
+    <div class="text-[14px] font-bold">It ends at:</div>
+    <select id="libEnd" class="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-[15px]"></select>
+    <button id="btnLibIn" class="btn green">⤵ Put it in</button>
+    <div id="libMsg" class="text-[14px] text-zinc-300"></div>
   </div>
   <div class="sect flex flex-col gap-2">
     <div class="lbl">Whole move</div>
@@ -807,7 +818,18 @@ function reachOf(limb, j, pts) {
   return r;
 }
 // place joint j of wrestler p (pose fi) at target, moving the right parts
-function placeJoint(p, fi, j, target, rest) {
+function placeJoint(p, fi, j, target, rest, exact) {
+  if (exact || (sel && sel.exact && sel.p === p && sel.j === j)) return placeJointRaw(p, fi, j, target, rest);
+  const P = cur.frames[fi][p];
+  const offs = ENDGROUPS.map(([e, tail]) => tail.map(t => [P[t][0] - P[e][0], P[t][1] - P[e][1], P[t][2] - P[e][2]]));
+  const before = ENDGROUPS.map(([e]) => P[e].slice());
+  placeJointRaw(p, fi, j, target, rest);
+  ENDGROUPS.forEach(([e, tail], g) => {
+    if (dist(before[g], P[e]) < 1e-6 && tail.every((t, k) => Math.hypot(P[t][0] - P[e][0] - offs[g][k][0], P[t][1] - P[e][1] - offs[g][k][1], P[t][2] - P[e][2] - offs[g][k][2]) < 1e-6)) return;
+    tail.forEach((t, k) => { if (!isLocked(p, t)) P[t] = [P[e][0] + offs[g][k][0], Math.max(0.02, P[e][1] + offs[g][k][1]), P[e][2] + offs[g][k][2]]; });
+  });
+}
+function placeJointRaw(p, fi, j, target, rest) {
   const pts = cur.frames[fi][p];
   const solid = $('optSolid').checked, whole = $('optWhole').checked;
   const limb = limbOf(j);
@@ -836,7 +858,11 @@ function placeJoint(p, fi, j, target, rest) {
 // ---------------- picking joints (closest joint center on screen; front one wins a tie)
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function setMouse(e) { const r = renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera); }
-function pickJoint(e) {
+// hands and feet move as one piece unless you right-click (then you get the exact small joint)
+const SMALL_TO = {}; for (const sd of ['Left', 'Right']) { SMALL_TO[J[sd+'Hand']] = SMALL_TO[J[sd+'Fingers']] = J[sd+'Wrist']; SMALL_TO[J[sd+'Heel']] = SMALL_TO[J[sd+'Toe']] = J[sd+'Ankle']; }
+const ENDGROUPS = ['Left', 'Right'].flatMap(sd => [[J[sd+'Wrist'], [J[sd+'Hand'], J[sd+'Fingers']]], [J[sd+'Ankle'], [J[sd+'Heel'], J[sd+'Toe']]]]);
+function pickJoint(e, exact) { const r0 = pickJointRaw(e); if (!r0 || exact || SMALL_TO[r0.j] === undefined) return r0; return { ...r0, j: SMALL_TO[r0.j] }; }
+function pickJointRaw(e) {
   const r = renderer.domElement.getBoundingClientRect(); let best = null;
   for (const b of pickables) {
     const v = b.position.clone().project(camera); if (v.z > 1) continue;
@@ -848,10 +874,10 @@ function pickJoint(e) {
   }
   return best ? best.b.userData : null;
 }
-const jointName = (p, j) => `${WHO[p]} wrestler's ${JN[JOINTS[j]]}`;
-function pickSel(p, j) {
-  sel = { p, j }; selMark.visible = true;
-  $('selInfo').textContent = `Picked: ${jointName(p, j)}` + (isLocked(p, j) ? ' (locked)' : '');
+const jointName = (p, j, exact) => `${WHO[p]} wrestler's ${!exact && /Wrist$/.test(JOINTS[j]) ? JN[JOINTS[j]].replace('wrist', 'hand') : !exact && /Ankle$/.test(JOINTS[j]) ? JN[JOINTS[j]].replace('ankle', 'foot') : JN[JOINTS[j]]}`;
+function pickSel(p, j, exact) {
+  sel = { p, j, exact: !!exact }; selMark.visible = true;
+  $('selInfo').textContent = `Picked: ${jointName(p, j, exact)}` + (exact ? ' (just this small joint)' : '') + (isLocked(p, j) ? ' (locked)' : '');
   updSelButtons(); applyTime();
 }
 function updSelButtons() {
@@ -871,13 +897,14 @@ function startDrag(e) {
   if (tab !== 'fix' || !cur) return false;
   setMouse(e);
   if (grabMode) { doGrab(); return true; }
-  const pj = pickJoint(e); if (!pj) return false;
+  const exact = e.button === 2;
+  const pj = pickJoint(e, exact); if (!pj) return false;
   setPlaying(false); $('fixMsg').textContent = '';
-  pickSel(pj.p, pj.j);
+  pickSel(pj.p, pj.j, exact);
   if (isLocked(pj.p, pj.j)) { $('fixMsg').textContent = 'This joint is locked. Press "Unlock this joint" to move it.'; return true; }
   pushUndo();
   const fi = poseHere();
-  drag = { fi, p: pj.p, j: pj.j, rest: restOf(cur.frames[fi][pj.p]), moved: false };
+  drag = { fi, p: pj.p, j: pj.j, exact, rest: restOf(cur.frames[fi][pj.p]), moved: false };
   plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), V3(cur.frames[fi][pj.p][pj.j]));
   controls.enabled = false; hoverMark.visible = false; $('tip').classList.add('hidden2');
   applyTime();
@@ -887,7 +914,7 @@ function moveDrag(e) {
   if (!drag) { hover(e); return; }
   setMouse(e);
   if (!ray.ray.intersectPlane(plane, hit)) return;
-  placeJoint(drag.p, drag.fi, drag.j, [hit.x, hit.y, hit.z], drag.rest);
+  placeJoint(drag.p, drag.fi, drag.j, [hit.x, hit.y, hit.z], drag.rest, drag.exact);
   drag.moved = true; applyTime();
 }
 function endDrag() { if (!drag) return; if (drag.moved && cur.unsure && cur.unsure[drag.fi]) { cur.unsure[drag.fi] = false; drawTicks(); } if (!drag.moved) undoStack.pop(); drag = null; controls.enabled = true; changed(); }
@@ -895,6 +922,7 @@ renderer.domElement.addEventListener('pointerdown', e => { if (startDrag(e)) { e
 renderer.domElement.addEventListener('pointermove', moveDrag);
 renderer.domElement.addEventListener('pointerup', endDrag);
 renderer.domElement.addEventListener('pointercancel', endDrag);
+renderer.domElement.addEventListener('contextmenu', e => { if (tab === 'fix') e.preventDefault(); });
 renderer.domElement.addEventListener('pointerleave', () => { hoverMark.visible = false; $('tip').classList.add('hidden2'); });
 function clearPick() {
   if (!sel && !grabMode) return;
@@ -1012,7 +1040,7 @@ document.querySelectorAll('.nudge').forEach(b => b.onclick = () => {
   const dir = { up: up.clone(), down: up.clone().negate(), left: right.clone().negate(), right, closer: fwd.clone().negate(), farther: fwd }[b.dataset.n];
   editHere(fi => {
     const pts = cur.frames[fi][sel.p], rest = restOf(pts);
-    placeJoint(sel.p, fi, sel.j, V3(pts[sel.j]).addScaledVector(dir, step).toArray(), rest);
+    placeJoint(sel.p, fi, sel.j, V3(pts[sel.j]).addScaledVector(dir, step).toArray(), rest, sel.exact);
   });
 });
 
@@ -1063,6 +1091,72 @@ $('btnDelPose').onclick = () => {
 $('btnFlip').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => f.map(pl => pl.map((_, j) => { const q = pl[MIRROR[j]]; return [-q[0], q[1], q[2]]; }))); applyTime(); changed(); };
 $('btnSwapW').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => [f[1], f[0]]); applyTime(); changed(); };
 $('optGhost').addEventListener('change', applyTime);
+
+
+// ================================================================ put a move from the list into my move
+function libFill() {
+  const words = $('libSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = [];
+  DATA.moves.forEach((m, i) => { if (m.k !== 'move') return; const hay = (pretty(m.n) + ' ' + m.t.join(' ').replace(/_/g, ' ')).toLowerCase();
+    if (words.every(w => hay.includes(w))) hits.push(i); });
+  hits.sort((a, b) => (pretty(DATA.moves[a].n).toLowerCase().includes(words.join(' ')) ? 0 : 1) - (pretty(DATA.moves[b].n).toLowerCase().includes(words.join(' ')) ? 0 : 1));
+  $('libPick').innerHTML = hits.length ? hits.slice(0, 60).map(i => { const m = DATA.moves[i];
+      return `<option value="${i}">${pretty(m.n)} — ${m.f.length} poses — ends: ${pretty(nameOf(m.b)).slice(0, 40)}</option>`; }).join('')
+    : '<option value="">No move with those words. Try fewer words.</option>';
+}
+function libEnds() {
+  if (!cur) return;
+  const a = poseIndexAt(time), sel0 = $('libEnd').value; let h = '';
+  if (a >= 0) for (let i = a + 1; i < cur.frames.length; i++) h += `<option value="${i}">Pose ${i + 1} (${cur.times[i].toFixed(2)}s) — replaces poses ${a + 1} to ${i + 1}</option>`;
+  h += `<option value="add">Add it on (pushes the rest of the move later)</option>`;
+  $('libEnd').innerHTML = h; if ([...$('libEnd').options].some(o => o.value === sel0)) $('libEnd').value = sel0;
+}
+$('libSearch').addEventListener('input', libFill);
+$('libEnd').addEventListener('mousedown', libEnds); $('libEnd').addEventListener('focus', libEnds);
+libFill();
+// line a library move up with pose A: try red/purple both ways and mirrored, turn + slide it to fit best
+function fitLibrary(lib, A) {
+  let best = null;
+  for (const swap of [0, 1]) for (const mir of [0, 1]) {
+    const tf = f => { let g = swap ? [f[1], f[0]] : [f[0], f[1]]; if (mir) g = g.map(pl => pl.map((_, j) => { const q = pl[MIRROR[j]]; return [-q[0], q[1], q[2]]; })); return g; };
+    const S = tf(lib[0]).flat(), T = A.flat();
+    const cs = [0, 2].map(c => S.reduce((a, q) => a + q[c], 0) / S.length), ct = [0, 2].map(c => T.reduce((a, q) => a + q[c], 0) / T.length);
+    let num = 0, den = 0;
+    S.forEach((q, k) => { const sx = q[0] - cs[0], sz = q[2] - cs[1], tx = T[k][0] - ct[0], tz = T[k][2] - ct[1]; num += tx * sz - tz * sx; den += tx * sx + tz * sz; });
+    const th = Math.atan2(num, den), c = Math.cos(th), s2 = Math.sin(th);
+    const map = q => { const x = q[0] - cs[0], z = q[2] - cs[1]; return [x * c + z * s2 + ct[0], q[1], -x * s2 + z * c + ct[1]]; };
+    let err = 0; S.forEach((q, k) => { err += dist(map(q), T[k]); }); err /= S.length;
+    if (!best || err < best.err) best = { err, frames: lib.map(f => tf(f).map(pl => pl.map(map))), swap, mir };
+  }
+  return best;
+}
+$('btnLibIn').onclick = () => {
+  const idx = +$('libPick').value;
+  if ($('libPick').value === '') { $('libMsg').textContent = 'Find a move first: type in the box above.'; return; }
+  setPlaying(false);
+  const a = poseIndexAt(time);
+  if (a < 0) { $('libMsg').innerHTML = '<span class="text-orange-300">Click the yellow mark where the move should start first.</span>'; return; }
+  libEnds(); const endV = $('libEnd').value;
+  const m = DATA.moves[idx], raw = m.f.map(decodePose), lt = autoTimes(raw);
+  const fit = fitLibrary(raw, cur.frames[a]);
+  pushUndo();
+  const ta = cur.times[a];
+  if (endV === 'add') {
+    const span = lt[lt.length - 1], after = cur.frames.length - a - 1;
+    const restF = cur.frames.slice(a + 1), restT = cur.times.slice(a + 1).map(t => t - ta + span + (after ? 0.4 : 0)), restU = cur.unsure ? cur.unsure.slice(a + 1) : [];
+    cur.frames = cur.frames.slice(0, a).concat(fit.frames, restF);
+    cur.times = cur.times.slice(0, a).concat(lt.map(t => ta + t), restT.map(t => ta + t));
+    if (cur.unsure) cur.unsure = cur.unsure.slice(0, a).concat(fit.frames.map(() => false), restU);
+  } else {
+    const b = +endV, span = cur.times[b] - ta, k = span / (lt[lt.length - 1] || 1);
+    cur.frames.splice(a, b - a + 1, ...fit.frames);
+    cur.times.splice(a, b - a + 1, ...lt.map(t => ta + t * k));
+    if (cur.unsure) cur.unsure.splice(a, b - a + 1, ...fit.frames.map(() => false));
+  }
+  recalcDur(); time = ta; applyTime(); changed();
+  $('libMsg').innerHTML = `<b class="text-green-300">Put in "${pretty(m.n)}" (${fit.frames.length} poses).</b> ` +
+    (fit.err > 0.35 ? '<span class="text-orange-300">It did not line up well with your pose — check the first pose.</span> ' : '') + 'Press Play to see it. Undo takes it back out.';
+};
 
 // ---------------- drag the yellow marks to change timing
 $('ticks').addEventListener('pointerdown', e => {
@@ -1686,7 +1780,7 @@ function setTab(t) {
   applyTime();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
-window.__wm = { loadLibraryMove, setTab, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false), get cur() { return cur; }, dummies, pickSel, get locks() { return locks; } };
+window.__wm = { placeJoint: (p, fi, j, T, rest, ex) => placeJoint(p, fi, j, T, rest || restOf(cur.frames[fi][p]), ex), loadLibraryMove, setTab, setTime: t => { time = t; applyTime(); }, pause: () => setPlaying(false), get cur() { return cur; }, dummies, pickSel, get locks() { return locks; } };
 
 // ================================================================ go
 refreshList();
