@@ -36,7 +36,7 @@
   #ticks { position:relative; height:16px; margin:0 10px; }
   #ticks i { position:absolute; top:0; width:14px; height:16px; margin-left:-7px; cursor:ew-resize; }
   #ticks i::after { content:''; position:absolute; left:5px; top:0; width:4px; height:16px; border-radius:2px; background:#facc15; }
-  #ticks i:first-child { cursor:default; }
+  #ticks i:first-child { cursor:pointer; }
   #ticks i.unsure::after { background:#f97316; height:16px; width:6px; left:4px; }
   #tip { position:fixed; z-index:40; pointer-events:none; background:#111827; color:#fff; font-weight:700; font-size:14px; padding:4px 9px; border-radius:8px; border:1px solid #4b5563; }
   #clipBox video { width:100%; border-radius:10px; background:#000; cursor:zoom-in; }
@@ -121,6 +121,12 @@
       <button id="btnGrab" class="btn">✋ Grab…</button>
       <button id="btnMirror" class="btn">Copy to other side</button>
     </div>
+    <div class="lbl mt-1">Hook the picked leg or arm</div>
+    <div class="text-[13px] text-zinc-400">Click a knee, foot, elbow or hand first. It hooks onto the other wrestler's shoulder that is closest to it.</div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="btnOverSh" class="btn">Over the shoulder</button>
+      <button id="btnUnderArm" class="btn">Under the armpit</button>
+    </div>
   </div>
 
   <div class="sect flex flex-col gap-2">
@@ -202,8 +208,8 @@
       <button id="btnPastePose" class="btn">Paste pose</button>
     </div>
     <label class="chk"><input id="optPasteOne" type="checkbox"> Paste only the picked wrestler</label>
-    <button id="btnDelPose" class="btn">Remove this pose</button>
-    <div class="text-[13px] text-zinc-400">Drag the yellow marks under the timeline to make a part faster or slower.</div>
+    <button id="btnDelPose" class="btn">🗑 Remove this pose</button>
+    <div class="text-[13px] text-zinc-400">Click a yellow mark under the timeline to jump to that pose. Drag a mark to make a part faster or slower. Press Delete to remove the pose you are on.<br>Tip: changing the dummies between two marks adds a new pose there.</div>
   </div>
   <div class="sect flex flex-col gap-2">
     <div class="lbl">Whole move</div>
@@ -750,6 +756,50 @@ document.querySelectorAll('.wnudge').forEach(b => b.onclick = () => {
   else editHere(shift);
   $('fixMsg').textContent = '';
 });
+// ---- hook a leg (or arm) over the other wrestler's shoulder, or under the armpit
+// the knee (or elbow) sits on the spot, and the shin (or forearm) hangs down the far side
+function hookLimb(p, fi, key, where, sideWanted) {
+  const P = cur.frames[fi][p], Q = cur.frames[fi][1 - p], L = LIMBS[key];
+  if (!L || L.kind === 'head') return 'Pick a knee, foot, elbow or hand first.';
+  if ([L.mid, L.end].some(j => isLocked(p, j))) return 'That knee/elbow or foot/hand is locked. Unlock it first.';
+  const fq = frameOf(Q), leg = L.kind === 'leg';
+  let sh = sideWanted ? (/left/i.test(sideWanted) ? 'Left' : 'Right')
+       : (dist(P[L.end], Q[J.LeftShoulder]) + dist(P[L.mid], Q[J.LeftShoulder]) < dist(P[L.end], Q[J.RightShoulder]) + dist(P[L.mid], Q[J.RightShoulder]) ? 'Left' : 'Right');
+  const S = V3(Q[J[sh + 'Shoulder']]), outv = sh === 'Left' ? fq.right.clone().negate() : fq.right.clone();
+  const rMid = RJ[L.mid];
+  const spot = where === 'armpit' ? S.clone().addScaledVector(fq.upv, -0.15).addScaledVector(outv, -0.02)
+                                  : S.clone().addScaledVector(fq.upv, 0.07 + rMid).addScaledVector(outv, -0.03);
+  const rest = restOf(P);   // body part lengths before anything moves
+  let R0 = V3(P[L.root]); const L1 = dist(P[L.root], P[L.mid]), L2 = dist(P[L.mid], P[L.end]);
+  // the thigh (or upper arm) can't stretch: slide the whole wrestler a little so the knee (or elbow) lands right on the spot
+  const gap = spot.distanceTo(R0) - L1; let slid = 0, far = false;
+  if (Math.abs(gap) > 0.02) {
+    const k = Math.max(-0.4, Math.min(0.4, gap)); far = Math.abs(gap) > 0.4;
+    const dv = spot.clone().sub(R0).normalize().multiplyScalar(k);
+    for (const q of P) { q[0] += dv.x; q[1] += dv.y; q[2] += dv.z; }
+    R0 = V3(P[L.root]); slid = k;
+  }
+  const M = R0.clone().add(spot.clone().sub(R0).setLength(L1));
+  // which way the limb goes "through": from the side it comes in from, to the other side of the shoulder
+  let through = spot.clone().sub(R0); through.addScaledVector(fq.upv, -through.dot(fq.upv));
+  if (through.length() < 1e-3) through = fq.fwd.clone().negate(); through.normalize();
+  const E = M.clone().add(through.clone().multiplyScalar(where === 'armpit' ? 0.5 : 0.35).addScaledVector(fq.upv, -0.9).setLength(L2));
+  P[L.mid] = M.toArray(); P[L.end] = E.toArray();
+  const tail = L.chain.filter(j => j !== L.mid && j !== L.end);
+  solve(p, fi, new Set(tail), new Set([L.mid, L.end]), rest, false, new Set(L.chain));
+  floorFix(P);
+  const nm = ['Red', 'Purple'][p], part = leg ? 'leg' : 'arm', sideW = L.side.toLowerCase();
+  return `${nm}'s ${sideW} ${part} is now ${where === 'armpit' ? 'under the ' + sh.toLowerCase() + ' armpit' : 'over the ' + sh.toLowerCase() + ' shoulder'} of the other wrestler.` +
+    (Math.abs(slid) > 0.02 ? ` To fit, the whole ${nm} wrestler slid ${(Math.abs(slid) * 39.37).toFixed(0)} inches ${slid > 0 ? 'closer' : 'back'}.` : '') +
+    (far ? ' It was too far to reach all the way: move the wrestlers closer, then press it again.' : '');
+}
+for (const [id, where] of [['btnOverSh', 'shoulder'], ['btnUnderArm', 'armpit']]) $(id).onclick = () => {
+  if (needPick()) return;
+  const l = limbOf(sel.j);
+  if (!l || l.kind === 'head') { $('fixMsg').textContent = 'Pick a knee, foot, elbow or hand first.'; return; }
+  let msg; editHere(fi => { msg = hookLimb(sel.p, fi, l.key, where); });
+  $('fixMsg').textContent = msg;
+};
 // how far a joint can be from the joint its limb hangs from
 function reachOf(limb, j, pts) {
   let r = 0, prev = limb.root;
@@ -999,12 +1049,16 @@ $('btnPastePose').onclick = () => {
   });
 };
 $('btnDelPose').onclick = () => {
+  setPlaying(false);
   const i = poseIndexAt(time);
-  if (i < 0) { $('fixMsg').textContent = 'Move the timeline onto a yellow mark first, then press Remove this pose.'; return; }
+  if (i < 0) { $('fixMsg').textContent = 'Click a yellow mark under the timeline first (that jumps to the pose), then remove it.'; return; }
   if (cur.frames.length <= 2) { $('fixMsg').textContent = 'A move needs at least 2 poses, so this one stays.'; return; }
-  pushUndo(); cur.frames.splice(i, 1); cur.times.splice(i, 1); if (cur.unsure) cur.unsure.splice(i, 1);
-  if (i === 0) { const d = cur.times[0]; cur.times = cur.times.map(t => t - d); }
-  recalcDur(); time = Math.min(time, cur.dur); applyTime(); changed();
+  ask('Remove this pose?', `Pose ${i + 1} of ${cur.frames.length} at ${cur.times[i].toFixed(2)}s will be removed. The dummies will move straight from the pose before it to the pose after it. (Undo brings it back.)`, 'Remove it', 'Keep it', () => {
+    pushUndo(); cur.frames.splice(i, 1); cur.times.splice(i, 1); if (cur.unsure) cur.unsure.splice(i, 1);
+    if (i === 0) { const d = cur.times[0]; cur.times = cur.times.map(t => t - d); }
+    recalcDur(); time = Math.min(cur.times[Math.max(0, i - 1)], cur.dur); applyTime(); changed();
+    $('fixMsg').textContent = `Removed pose ${i + 1}. The move now has ${cur.frames.length} poses.`;
+  });
 };
 $('btnFlip').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => f.map(pl => pl.map((_, j) => { const q = pl[MIRROR[j]]; return [-q[0], q[1], q[2]]; }))); applyTime(); changed(); };
 $('btnSwapW').onclick = () => { pushUndo(); cur.frames = cur.frames.map(f => [f[1], f[0]]); applyTime(); changed(); };
@@ -1013,10 +1067,12 @@ $('optGhost').addEventListener('change', applyTime);
 // ---------------- drag the yellow marks to change timing
 $('ticks').addEventListener('pointerdown', e => {
   const el = e.target.closest('i'); if (!el || !cur || tab !== 'fix') return;
-  const i = +el.dataset.i; if (i === 0) return;
-  e.preventDefault(); setPlaying(false); pushUndo();
-  const box = $('ticks').getBoundingClientRect(), dur0 = cur.dur, n = cur.times.length;
+  const i = +el.dataset.i;
+  e.preventDefault(); setPlaying(false);
+  const box = $('ticks').getBoundingClientRect(), dur0 = cur.dur, n = cur.times.length, x0 = e.clientX;
+  let dragging = false;
   const mv = ev => {
+    if (!dragging) { if (i === 0 || Math.abs(ev.clientX - x0) < 4) return; dragging = true; pushUndo(); }
     let t = (ev.clientX - box.left) / box.width * dur0;
     const lo = cur.times[i-1] + 0.03, hi = i < n - 1 ? cur.times[i+1] - 0.03 : dur0 * 2;
     t = Math.max(lo, Math.min(hi, t));
@@ -1024,8 +1080,9 @@ $('ticks').addEventListener('pointerdown', e => {
     el.style.left = (t / dur0 * 100) + '%';
     $('tNow').textContent = t.toFixed(2) + 's';
   };
-  const upf = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', upf); recalcDur(); applyTime(); changed();
-    $('fixMsg').textContent = 'Timing changed. Press Play to see it.'; };
+  const upf = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', upf);
+    if (!dragging) { time = cur.times[i]; applyTime(); $('fixMsg').textContent = `On pose ${i + 1} of ${cur.frames.length}. Press Delete (or "Remove this pose") to remove it.`; return; }
+    recalcDur(); applyTime(); changed(); $('fixMsg').textContent = 'Timing changed. Press Play to see it.'; };
   addEventListener('pointermove', mv); addEventListener('pointerup', upf);
 });
 
@@ -1283,6 +1340,7 @@ Each step is one of these (use only these, with these exact names):
 {"do":"point","who":"red|purple","limb":"left arm|right arm|left leg|right leg","dir":"up|down|forward|back|out|in|toward_other"}  - aim a whole arm or leg in a direction
 {"do":"bend","who":"red|purple","joint":"left knee|right knee|left elbow|right elbow","how":"more|less","degrees":number}
 {"do":"elbow","who":"red|purple","limb":"left arm|right arm|left leg|right leg","how":"out|in"}  - swing the elbow (or knee) away from or toward the body
+{"do":"hook","who":"red|purple","limb":"left leg|right leg|left arm|right arm","where":"over_shoulder|under_armpit","shoulder":"left|right"}  - hook the knee (or elbow) over the OTHER wrestler's shoulder, or under their armpit; "shoulder" is the other wrestler's own left/right. Use this for legs going over shoulders.
 {"do":"to_mat","who":"red|purple"}  - drop the whole wrestler straight down until they touch the mat
 {"do":"unstick","who":"red|purple"}  - back that wrestler out if any part went inside the other body
 <part> is one of: head, neck, chest, belly, hips, left/right shoulder, left/right upper arm, left/right forearm, left/right hand, left/right thigh, left/right calf, left/right foot.
@@ -1377,6 +1435,10 @@ function runStep(st, fi) {
       const a1 = rot(0.4), b1 = rot(-0.4); P[L.mid] = ((lineDist(a1) > lineDist(b1)) === (st.how !== 'in') ? a1 : b1).toArray();
       return `Swung ${nm}'s ${leg ? 'knee' : 'elbow'} ${st.how === 'in' ? 'in' : 'out'}.`;
     }
+    case 'hook': {
+      const lim = String(st.limb || '').toLowerCase(), key = (lim.includes('leg') ? 'leg' : 'arm') + (lim.includes('left') ? 'Left' : 'Right');
+      return hookLimb(p, fi, key, /armpit/i.test(st.where) ? 'armpit' : 'shoulder', st.shoulder);
+    }
     case 'to_mat': { let mn = Infinity; for (const q of P) mn = Math.min(mn, q[1]); const d = mn - 0.02; for (const q of P) q[1] -= d; return `Dropped ${nm} down to the mat.`; }
     case 'unstick': { const r = separate(p, fi); return r.d < 0.01 && !r.n ? `${nm} was not inside the other body.` : `Backed ${nm} out of the other body.`; }
   }
@@ -1392,6 +1454,7 @@ const stepWords = st => {
     case 'point': return `Point ${w}'s ${st.limb} ${String(st.dir).replace('_', ' ')}`;
     case 'bend': return `${st.how === 'less' ? 'Straighten' : 'Bend'} ${w}'s ${st.joint} ${st.degrees || 30}°`;
     case 'elbow': return `Swing ${w}'s ${String(st.limb).includes('leg') ? 'knee' : 'elbow'} ${st.how}`;
+    case 'hook': return `Hook ${w}'s ${st.limb} ${/armpit/i.test(st.where) ? 'under' : 'over'} the other's ${st.shoulder ? st.shoulder + ' ' : ''}${/armpit/i.test(st.where) ? 'armpit' : 'shoulder'}`;
     case 'to_mat': return `Drop ${w} down to the mat`;
     case 'unstick': return `Back ${w} out if inside the other body`;
   }
@@ -1581,7 +1644,8 @@ $('btnSwapC').onclick = e => { swapCol = !swapCol; e.target.classList.toggle('on
   dummies[0].mat.color.setHex(COLORS[swapCol ? 1 : 0]); dummies[1].mat.color.setHex(COLORS[swapCol ? 0 : 1]); };
 let xray = false;
 $('btnXray').onclick = e => { xray = !xray; e.target.classList.toggle('on', xray); allMats.forEach(m => { m.transparent = xray; m.opacity = xray ? .55 : 1; m.needsUpdate = true; }); };
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return; if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if ((e.code === 'Delete' || e.code === 'Backspace') && tab === 'fix') { e.preventDefault(); $('btnDelPose').click(); return; }
   if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
   else if (e.code === 'ArrowLeft') step(-1); else if (e.code === 'ArrowRight') step(1);
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && tab === 'fix') $(e.shiftKey ? 'btnRedo' : 'btnUndo').click();
