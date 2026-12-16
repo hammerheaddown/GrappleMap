@@ -94,7 +94,7 @@
 <div id="pFix" class="glass rounded-2xl p-4 shadow-2xl flex flex-col gap-3 scroll overflow-y-auto min-h-0 flex-1">
   <div class="text-xl font-extrabold">Fix a move</div>
   <div class="text-[15px] text-zinc-300">Fixing: <b id="fixName" class="text-white">—</b></div>
-  <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. A hand moves as one piece (wrist, hand and fingers together), and so does a foot. <b>Right-click</b> a joint to move just that small piece (wrist, fingers, heel, toes). Drag the belly to move the whole wrestler. Drag empty space to turn the camera. <b>Double-click empty space (or press Esc) to let go of a joint.</b></div>
+  <div class="text-[14px] text-zinc-300 leading-snug">Drag the timeline to a moment, click a joint (it turns yellow), then drag it or use the buttons. Arms and legs move like real ones: elbows and knees only bend the natural way. Drag an elbow or knee to swing the whole arm or leg; drag a hand or foot and the elbow or knee follows. <b>Right-click</b> a joint to move it freely (no limits), or to move just a small piece (fingers, toes). Drag the belly to move the whole wrestler. Drag empty space to turn the camera. <b>Double-click empty space (or press Esc) to let go of a joint.</b></div>
   <div class="sect flex flex-col gap-2">
     <div class="lbl">Tell it what to change (Gemini)</div>
     <textarea id="chatIn" rows="3" class="w-full rounded-xl bg-zinc-900 border border-zinc-700 p-2.5 text-[15px] outline-none focus:border-purple-500" placeholder="Example: put purple's right arm around the outside of red's left leg, hand on the inside of his calf"></textarea>
@@ -860,20 +860,99 @@ function reachOf(limb, j, pts) {
 }
 // place joint j of wrestler p (pose fi) at target, moving the right parts
 function placeJoint(p, fi, j, target, rest, exact) {
-  if (exact || (sel && sel.exact && sel.p === p && sel.j === j)) return placeJointRaw(p, fi, j, target, rest);
+  if (exact || (sel && sel.exact && sel.p === p && sel.j === j)) return placeJointRaw(p, fi, j, target, rest, false);
+  naturalDone = false;
   const P = cur.frames[fi][p];
   const offs = ENDGROUPS.map(([e, tail]) => tail.map(t => [P[t][0] - P[e][0], P[t][1] - P[e][1], P[t][2] - P[e][2]]));
   const before = ENDGROUPS.map(([e]) => P[e].slice());
   placeJointRaw(p, fi, j, target, rest);
+  if (naturalDone) return;
   ENDGROUPS.forEach(([e, tail], g) => {
     if (dist(before[g], P[e]) < 1e-6 && tail.every((t, k) => Math.hypot(P[t][0] - P[e][0] - offs[g][k][0], P[t][1] - P[e][1] - offs[g][k][1], P[t][2] - P[e][2] - offs[g][k][2]) < 1e-6)) return;
     tail.forEach((t, k) => { if (!isLocked(p, t)) P[t] = [P[e][0] + offs[g][k][0], Math.max(0.02, P[e][1] + offs[g][k][1]), P[e][2] + offs[g][k][2]]; });
   });
 }
-function placeJointRaw(p, fi, j, target, rest) {
+
+// ================================================================ natural joints: elbows and knees bend one way only, legs and head have limits
+let naturalDone = false;
+const NAT_MIN_BEND = 25 * Math.PI / 180;      // an elbow or knee can't fold tighter than this
+function bodyAxes(P) {
+  const upv = V3(P[J.Neck]).sub(V3(P[J.Core])).normalize(), right = V3(P[J.RightShoulder]).sub(V3(P[J.LeftShoulder])).normalize();
+  const fwd = new THREE.Vector3().crossVectors(upv, right).normalize(); return { upv, right, fwd };
+}
+// which way the hinge bends: elbows bend so the hinge turns toward the body's right, knees the opposite way
+function hingeOK(limb, R, M, E, ax) {
+  const n = M.clone().sub(R).cross(E.clone().sub(M)); const l = n.length(); if (l < 1e-6) return true;
+  const d = n.dot(ax.right) / l; return limb.kind === 'arm' ? d > -0.6 : d < 0.3;
+}
+// keep a thigh from going far behind the body or crossing over the other leg
+function legLimit(limb, R, dir, ax) {
+  if (limb.kind !== 'leg') return dir;
+  const outv = limb.side === 'Left' ? ax.right.clone().negate() : ax.right.clone();
+  const d = dir.clone();
+  for (let i = 0; i < 30; i++) {
+    const back = -d.dot(ax.fwd), cross = -d.dot(outv);
+    if (back <= 0.55 && cross <= 0.85) break;
+    if (back > 0.55) d.addScaledVector(ax.fwd, 0.08); if (cross > 0.85) d.addScaledVector(outv, 0.08); d.normalize();
+  }
+  return d;
+}
+function naturalLimb(p, fi, limb, j, target, solid) {
+  const P = cur.frames[fi][p], ax = bodyAxes(P);
+  const R = V3(P[limb.root]), M0 = V3(P[limb.mid]), E0 = V3(P[limb.end]);
+  const L1 = M0.distanceTo(R), L2 = E0.distanceTo(M0);
+  const T = V3(target); if (solid) { const t = T.toArray(); pushPoint(t, RJ[j], capsulesFor(p, fi, new Set([...limb.chain, limb.root]))); T.fromArray(t); }
+  const tails = limb.chain.filter(k => k !== limb.mid && k !== limb.end);
+  if (j === limb.mid) {
+    // swing the whole arm/leg from the shoulder/hip; the forearm/shin and hand/foot stay locked to it
+    let want = T.clone().sub(R); if (want.length() < 1e-4) return true; want.normalize();
+    want = legLimit(limb, R, want, ax);
+    const qFull = new THREE.Quaternion().setFromUnitVectors(M0.clone().sub(R).normalize(), want), orig = limb.chain.map(k => V3(P[k]));
+    const rotAll = t => { const q = new THREE.Quaternion().slerp(qFull, t); return orig.map(v => v.clone().sub(R).applyQuaternion(q).add(R)); };
+    const under = vs => vs.some((v, i) => v.y < RJ[limb.chain[i]] - 1e-4);
+    let res = rotAll(1);
+    if (under(res)) { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const mdl = (lo + hi) / 2; if (under(rotAll(mdl))) hi = mdl; else lo = mdl; } res = rotAll(lo); }   // stop at the mat
+    limb.chain.forEach((k, i) => { P[k] = res[i].toArray(); });
+  } else {
+    // move the hand/foot: work out the elbow/knee like a real arm/leg (always bending the natural way)
+    const lowTail = Math.min(0, ...tails.map(k => P[k][1] - P[limb.end][1] - RJ[k] + RJ[limb.end]));   // keep the hand/foot above the mat
+    T.y = Math.max(T.y, RJ[limb.end] - lowTail);
+    let d = T.clone().sub(R), dl = d.length(); if (dl < 1e-4) return true;
+    const dmax = (L1 + L2) * 0.999, dmin = Math.sqrt(Math.max(0, L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos(NAT_MIN_BEND)));
+    const dh = legLimit(limb, R, d.clone().normalize(), ax); dl = Math.max(dmin, Math.min(dmax, dl)); d = dh.multiplyScalar(dl);
+    const dn = d.clone().normalize();
+    const a = (L1 * L1 - L2 * L2 + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    const perp = v => v.clone().addScaledVector(dn, -v.dot(dn));
+    const outv = limb.side === 'Left' ? ax.right.clone().negate() : ax.right.clone();
+    const deflt = limb.kind === 'leg' ? ax.fwd.clone() : ax.fwd.clone().multiplyScalar(-0.6).addScaledVector(ax.upv, -0.5).addScaledVector(outv, 0.5);
+    const E = R.clone().add(d);
+    const tryPole = w => { const pw = perp(w); if (pw.length() < 1e-3) return null; pw.normalize(); const M = R.clone().addScaledVector(dn, a).addScaledVector(pw, h); return hingeOK(limb, R, M, E, ax) ? M : null; };
+    const cand = perp(M0.clone().sub(R));
+    let M = (cand.length() > 0.02 ? tryPole(cand) : null) || tryPole(deflt) || tryPole(deflt.clone().negate()) || tryPole(ax.upv) || R.clone().addScaledVector(dn, a);
+    const oldE = E0.clone(), oldDir = E0.clone().sub(M0).normalize(), newDir = E.clone().sub(M).normalize();
+    const qe = new THREE.Quaternion().setFromUnitVectors(oldDir, newDir);
+    P[limb.mid] = M.toArray(); P[limb.end] = E.toArray();
+    for (const k of tails) P[k] = V3(P[k]).sub(oldE).applyQuaternion(qe).add(E).toArray();   // hand/foot turns with the forearm/shin
+  }
+  naturalDone = true; return true;
+}
+function naturalHead(p, fi, target, solid) {
+  const P = cur.frames[fi][p], ax = bodyAxes(P), N = V3(P[J.Neck]), Lh = V3(P[J.Head]).distanceTo(N);
+  let dir = V3(target).sub(N); if (dir.length() < 1e-4) return true; dir.normalize();
+  const maxA = 70 * Math.PI / 180, ang = dir.angleTo(ax.upv);
+  if (ang > maxA) { const axis = new THREE.Vector3().crossVectors(ax.upv, dir); if (axis.length() > 1e-6) dir = ax.upv.clone().applyAxisAngle(axis.normalize(), maxA); }
+  P[J.Head] = N.clone().addScaledVector(dir, Lh).toArray();
+  naturalDone = true; return true;
+}
+
+function placeJointRaw(p, fi, j, target, rest, natural = true) {
   const pts = cur.frames[fi][p];
   const solid = $('optSolid').checked, whole = $('optWhole').checked;
   const limb = limbOf(j);
+  if (natural && !whole && limb && !limb.chain.some(k => isLocked(p, k))) {
+    if (limb.kind === 'head') { if (naturalHead(p, fi, target, solid)) return; }
+    else if (j === limb.mid || j === limb.end) { if (naturalLimb(p, fi, limb, j, target, solid)) return; }
+  }
   if (!whole && (BODYJ.has(j)) && ![...locks].some(k => k.startsWith(p + ':'))) {   // drag the body = move the whole wrestler
     const d = [target[0]-pts[j][0], target[1]-pts[j][1], target[2]-pts[j][2]];
     let minY = Infinity; for (const q of pts) minY = Math.min(minY, q[1] + d[1]);
